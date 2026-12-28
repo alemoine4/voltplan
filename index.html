@@ -321,8 +321,11 @@ dialog::backdrop{background:#10203865;backdrop-filter:blur(3px)}
  #paper{display:block!important}
  #paper h1{font-size:18pt}#paper h2{font-size:13pt;margin-top:13pt;break-after:avoid}
  #paper p,#paper li{font-size:9pt;margin-top:4pt}
- table{width:100%;border-collapse:collapse;font-size:8.5pt;margin:8pt 0;overflow-wrap:anywhere}
+ table{width:100%;border-collapse:collapse;font-size:8.5pt;margin:8pt 0;overflow-wrap:break-word}
  td,th{text-align:left;border-bottom:1px solid #d5deea;padding:4pt;max-width:55mm}th{color:#163c82;background:#edf3fd}tr{break-inside:avoid}
+ .printCircuits td{white-space:nowrap}
+ .printCircuits td:nth-child(2),.printCircuits td:nth-child(3),.printCircuits td:last-child{white-space:normal}
+ .printCircuits td:nth-child(2){overflow-wrap:anywhere}
 }
 
 
@@ -448,7 +451,6 @@ dialog::backdrop{background:#10203865;backdrop-filter:blur(3px)}
  .poweropts>label:first-child{width:43%}.powerLayout .badge{display:none}
  nav button{font-size:.69rem}
 }
-@media print{.printPower{break-before:page}}
 
 
 .s-card{overflow:hidden}
@@ -1511,7 +1513,23 @@ function stat(c){
  if(c.kind==='v')return qty(c.n,'volet');
  return c.w?num(c.w)+' W':c.control?'Commande':'Dédié';
 }
+// L'interface est redessinée à chaque modification : retrouver l'élément qui avait le focus.
+function focusMark(){
+ const el=document.activeElement;
+ if(!el||!app.contains(el))return null;
+ const s=el.dataset.a?'[data-a="'+CSS.escape(el.dataset.a)+'"]':el.dataset.count?'[data-count="'+el.dataset.count+'"]':el.id?'#'+CSS.escape(el.id):'';
+ return s?{s,n:[...app.querySelectorAll(s)].indexOf(el)}:null;
+}
+function focusBack(mark){
+ if(!mark)return;
+ const found=app.querySelectorAll(mark.s);
+ let el=found[mark.n]||found[0];
+ // Bouton + ou − arrivé à sa limite : passer au champ du compteur.
+ if(el?.disabled)el=el.closest('.step')?.querySelector('input');
+ el?.focus({preventScroll:true});
+}
 function render(){
+ const mark=focusMark();
  const oldScroll=$('.s-stage')?.scrollLeft||0;
  model=plan(project);
  selected=current()?.key;
@@ -1531,6 +1549,7 @@ function render(){
  <footer>${ico('shield',18)}<span>Simulation indicative pour un logement en France. Faire valider les sections, la pose et les protections par un électricien avant achat ou travaux.</span>${btn('guide','Méthode et sources','link')}</footer></main>`;
  if(tab==='schema'&&$('.s-stage'))$('.s-stage').scrollLeft=oldScroll;
  if(tab==='circuits')filterList();
+ focusBack(mark);
 }
 function roomsPane(){
  return `<aside class="card rooms"><div class="cardhead"><h2>Pièces <small>${project.rooms.length}</small></h2>${btn('room',ico('plus',18)+'Ajouter','link')}</div>
@@ -1852,7 +1871,7 @@ function printPlan(){
  const table=rows=>`<table><thead><tr>${rows[0].map(t=>'<th>'+e(t)+'</th>').join('')}</tr></thead><tbody>${rows.slice(1).map(row=>'<tr>'+row.map(t=>'<td>'+e(t)+'</td>').join('')+'</tr>').join('')}</tbody></table>`;
  const report=powerReport();
  $('#paper').innerHTML=`<h1>VoltPlan · ${e(project.name)}${project.demo?' (exemple)':''}</h1><p>${limits()}<br>${caution}</p>
- <h2>Circuits et protections</h2>${table(tabular())}<p>Chute de tension au calibre du disjoncteur, charge en bout de ligne. Seuil global de 3 % en éclairage et de 5 % pour les autres usages.</p>
+ <section class="printCircuits"><h2>Circuits et protections</h2>${table(tabular())}<p>Chute de tension au calibre du disjoncteur, charge en bout de ligne. Seuil global de 3 % en éclairage et de 5 % pour les autres usages.</p></section>
  <section class="printPower"><h2>Puissance et différentiels</h2><p>${e(report.title)}</p>${report.warnings.map(w=>'<p>'+e(w)+'</p>').join('')}${table(report.rows)}${table(report.lines)}</section>
  <h2>Matériel indicatif</h2>${table([['Équipement','Détails','Quantité'],...[...materials(),...wires()].map(v=>v.slice(1))])}
  <p>Accessoires, peignes, obturateurs, borniers, parafoudre, alimentation et coupure générale à compléter. Les distances saisies ne correspondent pas aux quantités de câble à acheter.</p>
@@ -1903,15 +1922,22 @@ function changeCount(k,n){
  else{toast('Saisis un nombre entier de 0 à 60.');render()}
 }
 document.addEventListener('change',ev=>{
- const el=ev.target;if(el.dataset.count)changeCount(el.dataset.count,+el.value);
+ const el=ev.target;if(el.dataset.count){const k=el.dataset.count,n=+el.value;setTimeout(()=>changeCount(k,n))}
  if(el.id==='filter'){filter=el.value;filterList()}
 });
 document.addEventListener('input',ev=>{if(ev.target.id==='query'){q=ev.target.value;filterList()}});
 document.addEventListener('focusin',ev=>{if(ev.target.dataset.count)ev.target.select()});
 document.addEventListener('keydown',ev=>{if(ev.target.dataset.count&&ev.key==='Enter')ev.target.blur()});
+// Après une fenêtre, revenir au bouton qui l'a ouverte, même s'il a été redessiné.
+let opener=null;
+modal.addEventListener('close',()=>{
+ const el=document.activeElement;
+ if(!modal.open&&(!el||el===document.body||modal.contains(el)))focusBack(opener);
+});
 modal.addEventListener('click',ev=>{if(ev.target===modal){const b=modal.getBoundingClientRect();if(ev.clientX<b.left||ev.clientX>b.right||ev.clientY<b.top||ev.clientY>b.bottom)modal.close()}});
 document.addEventListener('click',ev=>{
  const b=ev.target.closest('[data-a]');if(!b)return;
+ if(!modal.open)opener=focusMark();
  const [a,v]=b.dataset.a.split(':');
  const r=getRoom(),p=state.projects.find(x=>x.id===v);
  switch(a){
