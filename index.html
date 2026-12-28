@@ -378,6 +378,17 @@ dialog::backdrop{background:#10203865;backdrop-filter:blur(3px)}
 .profile,.counterlabel small{display:inline-flex;font-size:.78rem;color:var(--blue);gap:3px;letter-spacing:0;font-weight:550;margin-top:2px;align-items:center}
 .counterlabel small{color:var(--muted)}
 .profile:hover{text-decoration:underline}
+.lightrows{display:grid;gap:8px;margin:14px 0 6px}
+.lightrows label{display:grid;grid-template-columns:minmax(0,1fr) minmax(166px,38%);gap:12px;align-items:center}
+.lightrows label>span{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
+.lightrows small,.lightview small{color:var(--muted);font-size:.84rem}
+.lightview{margin-top:14px;padding:13px 15px;border-radius:11px;background:var(--soft)}
+.lightview h3{font-size:.95rem;margin:0 0 8px}
+.lightview ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.lightview li{display:grid;grid-template-columns:100px minmax(0,1fr) auto;gap:10px;font-size:.9rem;overflow-wrap:anywhere}
+.lightview p{margin:10px 0 0;font-size:.88rem}
+@media(max-width:360px){.lightrows label{grid-template-columns:minmax(0,1fr);gap:5px}.lightrows{gap:14px}}
+@media(max-width:480px){.lightview li{grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}.lightview li span{grid-column:1/-1;grid-row:2}}
 .compare{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:17px 0}
 .choice{position:relative;cursor:pointer}
 .choice input{position:absolute;top:10px;right:9px;accent-color:var(--blue);width:16px;height:16px}
@@ -767,6 +778,8 @@ function recoverable(p,key){
 // Répartition manuelle facultative : une liste de clés de circuits par rangée.
 const maxRows=20;
 const validLayout=l=>Array.isArray(l)&&l.length>=2&&l.length<=400&&l.every(r=>Array.isArray(r)&&r.length<=60&&r.every(k=>typeof k==='string'&&k.length<4000&&/^[plvah]_[a-z0-9.]+_[a-z0-9-]*$/.test(k)));
+// Circuits d'éclairage composés à la main, de A à H. Sans choix, la pièce suit la répartition automatique.
+const lightGroups=8,lightName=g=>'Circuit '+'ABCDEFGH'[g-1];
 function minSockets(r){
   if(r.type==='kitchen')return r.area&&r.area<=4?3:6;
   if(r.type==='living')return Math.max(5,Math.min(7,Math.ceil(r.area/4)));
@@ -830,7 +843,12 @@ function plan(p){
     }else if(!p.group)ordinaryGroup([r]);
   });
   const socketCount=circuits.length;
-  divide(rooms,'l',8,p.studio?1:2,(parts,n,i)=>base('l',parts,n,8,p.light,1.5,'Éclairage','Huit points maximum par circuit. Pour les spots et bandeaux, compter un point par tranche de 300 VA dans une même pièce. Calibre maximal de 16 A.','bulb','lum'+i));
+  // Éclairage : d'abord les circuits composés par pièces choisies, puis les autres pièces dans l'ordre.
+  const lit=(parts,n,key,extra)=>base('l',parts,n,8,p.light,1.5,'Éclairage','Huit points maximum par circuit. Pour les spots et bandeaux, compter un point par tranche de 300 VA dans une même pièce. Calibre maximal de 16 A.','bulb',key,extra);
+  for(let g=1;g<=lightGroups;g++)divide(rooms.filter(r=>r.lc===g),'l',8,1,(parts,n,i)=>lit(parts,n,'lc'+g+'-'+i,{lc:g}));
+  const lights=()=>circuits.filter(c=>c.kind==='l').length;
+  divide(rooms.filter(r=>!r.lc),'l',8,p.studio?1:Math.max(1,2-lights()),(parts,n,i)=>lit(parts,n,'lum'+i));
+  if(!p.studio&&total('l')>1&&lights()<2)fault('lights','Éclairage — toutes les pièces sont sur un seul circuit. En prévoir au moins deux, sauf dans un studio.','lights');
   divide(rooms,'v',5,2,(parts,n,i)=>base('v',parts,n,null,16,1.5,'Volets roulants','Départs spécialisés séparés pour conserver une ouverture. Cinq moteurs par départ est un choix de simulation. Vérifier les intensités, les appels de courant et les notices.','blinds','vol'+i));
   const all=rooms.flatMap(r=>r.devices);
   for(const r of rooms){
@@ -1675,6 +1693,7 @@ function healthy(p){
    &&r.devices.every(d=>/^[a-z0-9]+$/.test(d.id)&&Object.hasOwn(devices,d.key)&&(d.key!=='free'||typeof d.name==='string'&&freeAmps[d.a]<=d.s)&&(d.key!=='ev'||Object.hasOwn(evModes,d.ev))&&(d.z===undefined||Number.isInteger(d.z)&&d.z>=0&&d.z<=pilotZones))))return false;
   if('layout' in p&&!validLayout(p.layout))delete p.layout;
   if('spd' in p&&![0,2,3].includes(p.spd))delete p.spd;
+  for(const r of p.rooms)if('lc' in r&&!(Number.isInteger(r.lc)&&r.lc>=1&&r.lc<=lightGroups))delete r.lc;
   migrate(p);powerBalance(p,plan(p));return true;
  }catch{return false}
 }
@@ -1824,7 +1843,7 @@ function roomsPane(){
  return `<section class="room ${active?'open':''}">
  <div class="roomhead"><button type="button" class="roomtoggle" data-a="toggle:${r.id}" aria-expanded="${active}">${art(r.type)}<span class="roomname">${e(r.name)}${!active?`<span class="desc">${brief}</span>`:''}</span></button>
  ${active?ib('room:'+r.id,'pencil','Modifier la pièce','',16):''}${ib('toggle:'+r.id,active?'up':'down',active?'Replier':'Déplier '+r.name)}</div>
- ${active?`<div class="roombody">${Object.entries(labels).map(([k,t])=>`<div class="counter"><span class="${k} tone">${ico(cats[k][1],19)}</span><span class="counterlabel">${t}${k==="p"?socketProfile(r):""}</span>
+ ${active?`<div class="roombody">${Object.entries(labels).map(([k,t])=>`<div class="counter"><span class="${k} tone">${ico(cats[k][1],19)}</span><span class="counterlabel">${t}${k==="p"?socketProfile(r):k==="l"&&r.l?lightProfile(r):""}</span>
  <div class="step">${btn('dec:'+k,ico('minus',16),'',`aria-label="Retirer · ${t}" ${r[k]===0?'disabled':''}`)}<input aria-label="${t}" type="number" min="0" max="60" step="1" inputmode="numeric" data-count="${k}" value="${r[k]}">${btn('inc:'+k,ico('plus',16),'',`aria-label="Ajouter · ${t}" ${r[k]===60?'disabled':''}`)}</div></div>`).join('')}
  ${r.devices.map(d=>btn('device:'+d.id,`<span class="${heat(d.key)?'h':'a'} tone">${ico(devices[d.key][3],19)}</span>${e(deviceName(d))}${d.own?' · 30 mA réservé':d.key==='free'?' · '+d.a+' A':d.key==='ev'?' · '+num(evModes[d.ev][3]/1000)+' kW':d.w?' · '+num(d.w)+' W':''}${ico('pencil',15)}`,'device')).join('')}
  ${btn('device',ico('plus',17)+'Ajouter un appareil','addDevice')}
@@ -1867,7 +1886,7 @@ function detail(){
  <div class="rowline">${ico('panel',17)}<span>Rangée ${c.row} · ${c.solo?'différentiel 30 mA dédié, type '+c.diff:'différentiel type '+c.diff}</span>${btn('move','Déplacer','secondary','aria-label="Déplacer '+c.no+' vers une autre rangée"')}</div>
  ${c.m?`<div class="dropnote ${c.alert?'warntext':''}">${ico(c.alert?'warn':'info',17)}<span>Chute estimée de ${num(c.drop)} % sur ${c.limit} % au total, dont ${upText()}. ${c.pw?'Calcul '+ampsText(c).slice(0,-1)+'. ':''}${c.alert?(project.upKnown?'Section à revoir.':'Préciser l’amont dans les paramètres, puis revoir la section.'):'À confirmer sur site.'}</span></div>`:''}
  ${c.recheck?`<div class="dropnote warntext">${ico('warn',17)}<span>Le nombre de points a changé depuis la saisie de la longueur. ${btn('line:'+c.no,'Revérifier la longueur','link')}</span></div>`:''}
- <div class="explain">${ico('info',17)}<span>${e(c.info)}</span></div>
+ <div class="explain">${ico('info',17)}<span>${e(c.info)}${c.kind==='l'?' '+btn('lights','Choisir les pièces','link'):''}</span></div>
  </section>`;
 }
 // Toujours visible, quel que soit l'onglet. La réserve et la chute ont déjà leur bandeau dans Tableau et dans Schéma.
@@ -1875,7 +1894,7 @@ function fixCard(){
  const seen=tab==='board'||tab==='rooms'&&!phone()?'reserve':tab==='schema'?'drop':'';
  const list=model.errors.filter(x=>x.id!==seen);
  return list.length?`<section class="fixcard" aria-labelledby="fixtitle"><h2 id="fixtitle">${ico('warn',20)}À corriger <span class="badge hot">${list.length}</span></h2>
- <ul>${list.map(x=>`<li>${e(x.text)}${x.go?' '+btn(x.go==='settings'?'settings':'fixdev:'+x.go,x.go==='settings'?'Ouvrir les paramètres':'Ouvrir la fiche','link'):''}</li>`).join('')}</ul></section>`:'';
+ <ul>${list.map(x=>`<li>${e(x.text)}${x.go?' '+btn(...({settings:['settings','Ouvrir les paramètres'],lights:['lights','Choisir les pièces']}[x.go]||['fixdev:'+x.go,'Ouvrir la fiche']),'link'):''}</li>`).join('')}</ul></section>`:'';
 }
 function review(){
  return `<details class="card review"><summary>${ico('shield')}Points à vérifier ${model.warnings.length?`<span class="badge">${model.warnings.length}</span>`:''}${ico('down',18)}</summary><div><p>Hypothèses de calcul pour le tableau principal en France, en cuivre, sans production locale. Disjoncteur de branchement de ${project.agcp} A maximum. Sections minimales de départ à confirmer selon les longueurs et la pose.</p>
@@ -1976,18 +1995,38 @@ function syncLayout(p,m){
 }
 // Un circuit recomposé avec d'autres pièces reste dans la rangée de celui qu'il remplace.
 function followRows(before,m){
- const keys=new Set(m.list.map(c=>c.key)),tail=c=>c.key.split('_')[2];
+ const keys=new Set(m.list.map(c=>c.key)),tail=c=>c.key.split('_')[2],taken=new Set();
  for(const c of m.list){
   if(before.has(c.key)||c.control||c.pilot)continue;
-  const b=[...before.values()].find(b=>!keys.has(b.key)&&b.kind===c.kind&&tail(b)===tail(c)&&b.parts.some(t=>c.parts.some(u=>u.r.id===t.r.id)));
+  const near=[...before.values()].filter(b=>!keys.has(b.key)&&b.kind===c.kind&&b.parts.some(t=>c.parts.some(u=>u.r.id===t.r.id)));
+  const b=near.find(b=>tail(b)===tail(c)&&!taken.has(b))||(c.kind==='l'?near.find(b=>!taken.has(b)):near.find(b=>tail(b)===tail(c)));
   if(!b)continue;
+  taken.add(b);
   project.layout=project.layout.map(r=>r.filter(k=>k!==c.key));
   project.layout[b.row-1]?.push(c.key);
  }
 }
+// Un circuit d'éclairage choisi à la main qui dessert les mêmes points garde ses saisies.
+function followLights(before,m){
+ const keys=new Set(m.list.map(c=>c.key)),rids=c=>c.key.split('_')[1],taken=new Set();
+ let moved=false;
+ for(const c of m.list){
+  if(c.kind!=='l'||before.has(c.key))continue;
+  const b=[...before.values()].find(b=>b.kind==='l'&&!keys.has(b.key)&&!taken.has(b)&&rids(b)===rids(c)&&b.at===c.at);
+  if(!b)continue;
+  taken.add(b);moved=true;
+  for(const store of [project.runs,project.loads,project.switches,project.diagram])if(store){
+   if(b.key in store)store[c.key]=store[b.key];else delete store[c.key];
+   delete store[b.key];
+  }
+  if(selected===b.key)selected=c.key;
+ }
+ return moved;
+}
 function refresh(k=null,msg=''){
  const before=new Map(model.list.map(c=>[c.key,c])),rowsBefore=model.rows.length,lowBefore=model.need;
  model=plan(project);
+ if(followLights(before,model))model=plan(project);
  let grown='';
  if(project.layout){
   followRows(before,model);model=plan(project);syncLayout(project,model);
@@ -2378,7 +2417,7 @@ function confirmAction(name,run){
 }
 function guide(){
  dialog('Guide de dimensionnement',`<div class="note">${ico('shield',23)}<span>Avant-projet indicatif pour un logement français en 230 V monophasé, conducteurs en cuivre. Ce calcul ne certifie pas la conformité. Faire valider le projet avant achat ou intervention.</span></div>
- <h3>Commencer</h3><p>Ouvrir le menu du projet pour partir de zéro ou dupliquer l’exemple. Dans chaque pièce, compter les socles, les points lumineux et les volets filaires. Saisir séparément les appareils spécialisés. Ne pas compter leur prise une deuxième fois. Pour un appareil absent de la liste, choisir « Autre circuit » et indiquer le nom, le calibre et la section. Pour un portail, un jardin ou un abri, cocher aussi « Circuit extérieur ».</p><p>Sous le compteur de prises, sélectionner la section pour comparer les deux options hors cuisine. Sélectionner un disjoncteur pour lire ses caractéristiques. Dans Circuits, compléter le trajet de chaque ligne. Les leviers servent uniquement à sélectionner les circuits.</p>
+ <h3>Commencer</h3><p>Ouvrir le menu du projet pour partir de zéro ou dupliquer l’exemple. Dans chaque pièce, compter les socles, les points lumineux et les volets filaires. Saisir séparément les appareils spécialisés. Ne pas compter leur prise une deuxième fois. Pour un appareil absent de la liste, choisir « Autre circuit » et indiquer le nom, le calibre et la section. Pour un portail, un jardin ou un abri, cocher aussi « Circuit extérieur ».</p><p>Sous le compteur de prises, sélectionner la section pour comparer les deux options hors cuisine. Sous le compteur de points lumineux, choisir les pièces à réunir sur un même circuit d’éclairage. Sélectionner un disjoncteur pour lire ses caractéristiques. Dans Circuits, compléter le trajet de chaque ligne. Les leviers servent uniquement à sélectionner les circuits.</p>
  <h3>Sections de départ et protections</h3><div class="guidetable">${[['Prises · 8 socles','1,5 mm²','16 A'],['Prises · 12 socles','2,5 mm²','20 A'],['Cuisine · 6 socles','2,5 mm²','20 A'],['Éclairage · 8 points','1,5 mm²','16 A'],['Volets filaires','1,5 mm²','16 A'],['Plaque monophasée','6 mm²','32 A'],['Four, lave-linge, lave-vaisselle, sèche-linge','2,5 mm²','20 A'],['Ballon classique','2,5 mm²','20 A'],['VMC standard ou commande tarifaire','1,5 mm²','2 A'],['Recharge · prise renforcée ou borne 16 A','2,5 mm²','20 A'],['Recharge · borne 32 A','10 mm²','40 A'],['Fil pilote','1,5 mm²','2 A'],['Radiateur ≤ 3 500 W','1,5 mm²','16 A'],['Radiateur ≤ 4 500 W','2,5 mm²','20 A']].map(([a,b,c])=>`<div><span>${a}</span><b>${b}</b><b>${c}</b></div>`).join('')}</div>
  <p>Calibres maximaux usuels, hors cas particuliers. Un circuit libre part d’une section minimale usuelle selon son calibre, sans contrôle de l’appareil raccordé. L’appli propose 10 A pour la lumière par défaut et 16 A pour un congélateur dédié. Une prise double vaut deux socles. Spots et bandeaux comptent par tranche de 300 VA dans une pièce. Les volets sont répartis sur deux départs si possible, avec cinq moteurs par groupe par choix de simulation.</p>
  <h3>Répartition du tableau</h3><p>Deux interrupteurs différentiels 30 mA au moins, huit départs maximum par appareil et séparation des circuits de prises et d’éclairage entre plusieurs différentiels quand leur nombre le permet. Type A par défaut, type F sélectionnable par appareil. Protection contre les surcharges selon la règle de l’amont, en supposant une source unique et un disjoncteur de branchement de 30, 45 ou 60 A maximum.</p>
@@ -2463,6 +2502,7 @@ async function importProject(ev){
  p.rooms=raw.rooms.map(r=>{
  test(Object.hasOwn(kinds,r.type)&&Array.isArray(r.devices)&&r.devices.length<=60);
  const x=room(r.type,clean(r.name,36));x.id=key(r.id);if([1.5,2.5].includes(r.profile))x.profile=r.profile;
+ if(r.lc!==undefined){test(int(r.lc,lightGroups)>0);x.lc=r.lc}
  for(const k of ['p','v','l'])x[k]=int(r[k],60);
  test(Number.isFinite(r.area)&&r.area>=0&&r.area<=1000);x.area=r.area;
  x.devices=r.devices.map(d=>{
@@ -2525,6 +2565,7 @@ document.addEventListener('click',ev=>{
  case 'guide':return guide();
  case 'settings':return settings();
  case 'compare':return compare();
+ case 'lights':return lightDialog();
  case 'projects':return projectList();
  case 'new':return newProject();
  case 'duplicate':return newProject(p);
@@ -2574,6 +2615,29 @@ function socketProfile(r){
  const kitchen=r.type==='kitchen',size=kitchen?2.5:(!project.group&&r.profile)||project.section;
  const text=sec(size)+' · '+(size===2.5?20:16)+' A';
  return kitchen?`<small>${text} · dédié</small>`:btn('compare',text+ico('down',14),'profile','aria-label="Comparer les sections des prises"');
+}
+function lightProfile(r){
+ return btn('lights',(r.lc?lightName(r.lc):'Circuit automatique')+ico('down',14),'profile',`aria-label="Choisir le circuit d’éclairage · ${r.lc?lightName(r.lc):'automatique'}"`);
+}
+function lightDialog(){
+ const rooms=project.rooms.filter(r=>r.l),choices=[['','Automatique'],...Array.from({length:lightGroups},(_,i)=>[i+1,lightName(i+1)])];
+ const f=dialog('Circuits d’éclairage',`<p class="muted">Donner la même lettre aux pièces à réunir sur un circuit. Les pièces en automatique sont réparties par VoltPlan, dans leur ordre.</p>
+ <div class="lightrows">${rooms.map(r=>`<label><span><b>${e(r.name)}</b><small>${qty(r.l,'point')}</small></span>${select('lc_'+r.id,choices,r.lc||'')}</label>`).join('')||'<p>Aucun point lumineux saisi.</p>'}</div>
+ <button type="button" class="link" id="lightauto">Tout remettre en automatique</button>
+ <div id="lightview" class="lightview" aria-live="polite"></div>`,'',rooms.length?'Appliquer':'');
+ const chosen=p=>{for(const r of p.rooms)if(r.l){const g=+f.elements['lc_'+r.id].value;if(g)r.lc=g;else delete r.lc}return p};
+ const show=()=>{
+  const list=plan(chosen(structuredClone(project))).list.filter(c=>c.kind==='l').sort((a,b)=>(a.lc||99)-(b.lc||99));
+  const split=new Set(list.filter((c,i)=>c.lc&&list.findIndex(x=>x.lc===c.lc)!==i).map(c=>lightName(c.lc)));
+  $('#lightview').innerHTML=`<h3>Résultat · ${qty(list.length,'circuit')}</h3><ul>${list.map(c=>`<li><b>${c.lc?lightName(c.lc):'Automatique'}</b><span>${e(c.parts.map(t=>t.r.name+' ('+t.count+')').join(', '))}</span><small>${c.n} / 8 points</small></li>`).join('')}</ul>`+
+   (split.size?`<p class="warntext">Plus de huit points sur ${[...split].join(', ')}. VoltPlan partage ces pièces entre plusieurs circuits.</p>`:'')+
+   (list.length===1&&!project.studio?'<p class="warntext">Un seul circuit d’éclairage. En prévoir au moins deux, sauf dans un studio.</p>':'');
+  $('#lightauto').hidden=!rooms.some(r=>f.elements['lc_'+r.id].value);
+ };
+ f.oninput=show;
+ $('#lightauto').onclick=()=>{for(const r of rooms)f.elements['lc_'+r.id].value='';show();f.elements['lc_'+rooms[0].id].focus()};
+ show();
+ saveForm(f,()=>{chosen(project);refresh()});
 }
 function compare(){
  const r=getRoom(),p=project;
