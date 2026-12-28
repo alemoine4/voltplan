@@ -8,8 +8,9 @@ VoltPlan aide à préparer le tableau électrique principal d’un logement fran
 
 1. Ouvrir le menu du projet et créer un projet vide ou essayer l’exemple.
 2. Ajouter les pièces, les prises, les points lumineux, les volets et les appareils. « Autre circuit » permet de créer un départ libre avec son nom, son calibre et sa section.
-3. Vérifier la répartition des circuits et saisir les longueurs et puissances réelles.
-4. Dans **Schéma**, sélectionner un départ pour compléter ses caractéristiques, puis télécharger le PDF ou le SVG.
+3. Vérifier la répartition des circuits. « Ajouter une rangée » et « Déplacer » permettent de l’organiser à la main, « Répartir automatiquement » rétablit le calcul.
+4. Saisir les longueurs et puissances réelles.
+5. Dans **Schéma**, sélectionner un départ pour compléter ses caractéristiques, puis télécharger le PDF ou le SVG.
 
 Le signe **?** indique une donnée à préciser. Les puissances marquées d’un astérisque sont fictives.
 
