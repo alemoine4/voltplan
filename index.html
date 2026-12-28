@@ -780,6 +780,10 @@ const maxRows=20;
 const validLayout=l=>Array.isArray(l)&&l.length>=2&&l.length<=400&&l.every(r=>Array.isArray(r)&&r.length<=60&&r.every(k=>typeof k==='string'&&k.length<4000&&/^[plvah]_[a-z0-9.]+_[a-z0-9-]*$/.test(k)));
 // Circuits d'éclairage composés à la main, de A à H. Sans choix, la pièce suit la répartition automatique.
 const lightGroups=8,lightName=g=>'Circuit '+'ABCDEFGH'[g-1];
+// Type A partout par défaut. En « mix », type AC sur les rangées où rien n'exige mieux.
+const ddrModes={a:'Type A partout',mix:'Type AC quand il est admis'};
+// Plaque et lave-linge : type A au moins. Un circuit libre, hors éclairage, peut alimenter n'importe quel appareil.
+const needsA=c=>!c.solo&&(['plate','washer'].includes(c.device)||c.device==='free'&&!c.light);
 function minSockets(r){
   if(r.type==='kitchen')return r.area&&r.area<=4?3:6;
   if(r.type==='living')return Math.max(5,Math.min(7,Math.ceil(r.area/4)));
@@ -897,13 +901,16 @@ function plan(p){
   let nr=count?Math.max(2,Math.ceil(inner/8)):0,rows=[];
   const manual=!!p.layout&&count>0;
   const weight=pack=>pack.reduce((s,c)=>s+c.mod,0);
+  const mix=p.ddr==='mix',strong=c=>needsA(c)||!!c.f&&!c.solo;
   // Le parafoudre se place en tête, au plus court de l'arrivée.
-  const blank=i=>({no:i+1,items:[],n:0,spd:i?0:p.spd||0,used:2+(i?0:p.spd||0),a:p.agcp===30?40:63,type:'A'});
+  const blank=i=>({no:i+1,items:[],n:0,spd:i?0:p.spd||0,used:2+(i?0:p.spd||0),a:p.agcp===30?40:63,type:mix?'AC':'A'});
   const fits=(row,pack)=>row.n+under(pack)<=8&&row.used+weight(pack)<=p.width;
-  const put=(row,pack)=>{row.items.push(...pack);row.n+=under(pack);row.used+=weight(pack);if(pack.some(c=>c.f&&!c.solo))row.type='F'};
-  const best=pack=>{
+  const put=(row,pack)=>{row.items.push(...pack);row.n+=under(pack);row.used+=weight(pack);if(pack.some(c=>c.f&&!c.solo))row.type='F';else if(row.type==='AC'&&pack.some(needsA))row.type='A'};
+  // En « mix », réunir ce qui exige le type A ou F pour laisser les autres rangées en type AC.
+  const best=(pack,gather=false)=>{
     const same=row=>row.items.filter(x=>x.kind===pack[0].kind).length;
-    return rows.filter(row=>fits(row,pack)).sort((a,b)=>same(a)-same(b)||a.items.length-b.items.length||a.used-b.used)[0];
+    const apart=row=>gather&&pack.some(strong)&&row.type==='AC'?1:0;
+    return rows.filter(row=>fits(row,pack)).sort((a,b)=>apart(a)-apart(b)||same(a)-same(b)||a.items.length-b.items.length||a.used-b.used)[0];
   };
   const ordered=list=>[...list].sort((a,b)=>b.length-a.length);
   const alone=k=>circuits.filter(c=>c.kind===k).length>=2&&rows.filter(r=>r.items.some(c=>c.kind===k)).length<2;
@@ -920,24 +927,29 @@ function plan(p){
     }
     rest.sort((a,b)=>packs.indexOf(a)-packs.indexOf(b));
     for(const pack of ordered(rest)){
-      let row=best(pack);
+      let row=best(pack,mix);
       if(!row)rows.push(row=blank(rows.length));
       put(row,pack);
     }
     nr=rows.length;
     for(const [k,name] of [['p','prises'],['l','éclairage']])if(alone(k))fault('alone','Répartition manuelle — tous les circuits '+(k==='p'?'de ':'d’')+name+' sont sous le même différentiel. En déplacer un vers une autre rangée.');
-  }else for(;nr;nr++){
-    rows=Array.from({length:nr},(_,i)=>blank(i));
-    let ok=true;
-    for(const pack of ordered(packs)){
-      const row=best(pack);
-      if(!row){ok=false;break}
-      put(row,pack);
-    }
-    if(!ok||rows.reduce((s,r)=>s+r.used,0)>Math.floor(nr*p.width*0.8))continue;
-    if(['p','l'].some(alone))continue;
-    break;
+  }else{
+    const fill=gather=>{
+      rows=Array.from({length:nr},(_,i)=>blank(i));
+      const queue=ordered(packs);
+      if(gather)queue.sort((a,b)=>b.some(strong)-a.some(strong));
+      for(const pack of queue){
+        const row=best(pack,gather);
+        if(!row)return false;
+        put(row,pack);
+      }
+      return rows.reduce((s,r)=>s+r.used,0)<=Math.floor(nr*p.width*0.8)&&!['p','l'].some(alone);
+    };
+    // Réunir ne doit jamais coûter une rangée de plus.
+    for(;nr;nr++)if(mix&&fill(true)||fill(false))break;
   }
+  // Un logement garde au moins un différentiel de type A.
+  if(mix&&rows.length&&rows.every(r=>r.type==='AC'))(rows.find(r=>r.n)||rows[0]).type='A';
   const list=[];
   for(const r of rows){
     r.items.sort((a,b)=>!!a.solo-!!b.solo||circuits.indexOf(a)-circuits.indexOf(b));
@@ -954,6 +966,7 @@ function plan(p){
   const loose=list.filter(c=>c.kind==='h'&&!c.zone);
   if(new Set(loose.map(c=>c.row)).size>1)warnings.push('Chauffage — si les radiateurs sont reliés par un fil pilote, indiquer leur zone dans la fiche de chaque appareil pour les réunir sous le même différentiel.');
   if(list.some(c=>c.device==='ev'))warnings.push('Recharge de véhicule — faire vérifier la puissance du branchement, le type de différentiel et la section selon la notice de la borne.');
+  if(mix&&rows.some(r=>r.type==='AC'))warnings.push('Différentiels de type AC — vérifier la notice de chaque appareil raccordé. Une pompe à chaleur, une climatisation ou un appareil à variateur demande souvent un type A ou F.');
   if(p.spd===undefined)warnings.push('Parafoudre — vérifier s’il est obligatoire, notamment avec un paratonnerre ou une ligne aérienne en zone très foudroyée. Le préciser dans les paramètres pour réserver sa place.');
   else if(p.spd)warnings.push('Parafoudre — vérifier que le disjoncteur de branchement est de type S, le type de parafoudre, des connexions courtes et un conducteur de terre d’au moins 6 mm² en type 2 ou 16 mm² en type 1. Prévoir aussi la protection de la ligne de communication si elle arrive en cuivre.');
   if(all.some(d=>d.key==='freeze'&&!d.own))warnings.push('Congélateur — un différentiel 30 mA réservé, de préférence à immunité renforcée, évite une coupure due à un autre circuit. Option à cocher dans sa fiche.');
@@ -1693,6 +1706,7 @@ function healthy(p){
    &&r.devices.every(d=>/^[a-z0-9]+$/.test(d.id)&&Object.hasOwn(devices,d.key)&&(d.key!=='free'||typeof d.name==='string'&&freeAmps[d.a]<=d.s)&&(d.key!=='ev'||Object.hasOwn(evModes,d.ev))&&(d.z===undefined||Number.isInteger(d.z)&&d.z>=0&&d.z<=pilotZones))))return false;
   if('layout' in p&&!validLayout(p.layout))delete p.layout;
   if('spd' in p&&![0,2,3].includes(p.spd))delete p.spd;
+  if('ddr' in p&&p.ddr!=='mix')delete p.ddr;
   for(const r of p.rooms)if('lc' in r&&!(Number.isInteger(r.lc)&&r.lc>=1&&r.lc<=lightGroups))delete r.lc;
   migrate(p);powerBalance(p,plan(p));return true;
  }catch{return false}
@@ -1935,7 +1949,7 @@ function materials(){
   items.push(['bolt','Parafoudre','Type 2, In 5 kA minimum, ou type 1 avec un paratonnerre, Iimp 12,5 kA minimum · 1P+N · Up 2,5 kV maximum · 2 modules supposés'+(project.spd===2?' · protection intégrée':''),1]);
   if(project.spd===3)items.push(['bolt','Disjoncteur de déconnexion du parafoudre','1P+N · calibre selon la notice du parafoudre · 1 module supposé',1]);
  }
- for(const t of ['A','F']){
+ for(const t of ['AC','A','F']){
   const n=m.rows.filter(r=>r.type===t).length;
   if(n)items.push(['shield','Interrupteur différentiel','Type '+t+' · '+m.rows[0].a+' A · 30 mA · 2 modules',n]);
  }
@@ -2024,7 +2038,7 @@ function followLights(before,m){
  return moved;
 }
 function refresh(k=null,msg=''){
- const before=new Map(model.list.map(c=>[c.key,c])),rowsBefore=model.rows.length,lowBefore=model.need;
+ const before=new Map(model.list.map(c=>[c.key,c])),rowsBefore=model.rows.length,lowBefore=model.need,types=model.rows.map(r=>r.type);
  model=plan(project);
  if(followLights(before,model))model=plan(project);
  let grown='';
@@ -2042,7 +2056,7 @@ function refresh(k=null,msg=''){
  if(typeof msg==='function')msg=msg();
  const text=[msg||grown||(aside?'Circuits recomposés. Certaines saisies sont mises de côté et reviendront avec la répartition d’origine.':
   check.length?'Saisies conservées. Longueur à revérifier sur '+check.map(c=>c.no).join(', ')+'.':''),
-  model.need&&!lowBefore?'Attention, la réserve passe sous 20 % de place libre.':''].filter(Boolean).join(' ');
+  model.need&&!lowBefore?'Attention, la réserve passe sous 20 % de place libre.':'',typeChange(types).trim()].filter(Boolean).join(' ');
  if(text)toast(text);
  persist();render();
 }
@@ -2190,6 +2204,7 @@ function settings(){
  field('Répartition des prises',select('group',[[0,'Séparer les pièces'],[1,'Regrouper les pièces']],+p.group),'Le groupement suit l’ordre des pièces. Vérifier le cheminement réel.')+
  `<div class="duo">${field('Éclairage',select('light',[[10,'10 A · 1,5 mm²'],[16,'16 A · 1,5 mm²']],p.light))}${field('Largeur du coffret',select('width',[[13,'13 modules'],[18,'18 modules']],p.width))}</div>`+
  `<div class="duo">${field('Distance branchement-tableau (m)',inp('linkm',p.link?.m||'','type="number" step="0.1" min="0.1" max="1000" inputmode="decimal" placeholder="Inconnue"'))}${field('Section de la liaison (cuivre)',select('links',feedSections.map(x=>[x,sec(x)]),p.link?.s||16))}</div>`+
+ field('Interrupteurs différentiels',select('ddr',Object.entries(ddrModes),p.ddr||'a'),'Le type AC coûte souvent un peu moins cher, mais protège moins bien des défauts d’appareils électroniques. VoltPlan garde le type A pour la plaque, le lave-linge, les circuits libres et les différentiels dédiés, et les réunit quand la répartition est automatique.')+
  field('Parafoudre',select('spd',[['','À vérifier'],...Object.entries(spdKinds)],p.spd??''),'Il prend place en tête de la rangée 1. Obligatoire avec un paratonnerre, et le plus souvent avec une ligne aérienne en zone très foudroyée (AQ2). Largeurs à vérifier sur le modèle choisi.')+
  field('Chute de tension en amont (%)',inp('up',p.up,'type="number" step="0.01" min="0" max="5" required'),'<span id="uphint"></span>')+
  checkbox('studio','Studio avec une seule pièce principale',p.studio)+
@@ -2216,6 +2231,7 @@ function settings(){
   if(p.section!==+d.section||d.reset)for(const r of p.rooms)delete r.profile;
   if(p.incoming && p.agcp!==+d.agcp)delete p.incoming;
   Object.assign(p,{name:d.name.trim(),agcp:+d.agcp,width:+d.width,section:+d.section,light:+d.light,group:!!+d.group,studio:!!d.studio,up:+d.up});
+  if(d.ddr==='mix')p.ddr='mix';else delete p.ddr;
   if(d.spd==='')delete p.spd;else p.spd=+d.spd;
   const was=p.layout&&new Map(model.list.map(c=>[c.key,c.row]));
   refresh(null,()=>{
@@ -2258,6 +2274,7 @@ function moveDialog(){
  dialog('Déplacer '+c.no+' · '+e(c.label),`<p class="muted">${e(place(c))}</p>
  ${pack.length>1?`<div class="note">${ico('info',19)}<span>${c.zone?'Les radiateurs de la zone '+c.zone+' et leur fil pilote se déplacent ensemble, soit '+qty(pack.length,'circuit')+'.':'Le chauffe-eau et sa commande heures creuses se déplacent ensemble.'}</span></div>`:''}
  ${pack.some(x=>x.f&&!x.solo)?`<div class="note">${ico('info',19)}<span>Cet appareil demande un différentiel de type F. La rangée choisie passera en type F.</span></div>`:''}
+ ${project.ddr==='mix'&&pack.some(needsA)?`<div class="note">${ico('info',19)}<span>Ce circuit demande un différentiel de type A au moins. Une rangée en type AC passera en type A.</span></div>`:''}
  <div class="stack">${rows}${btn('moveto:new',ico('plus',17)+'Nouvelle rangée','addDevice',model.rows.length>=maxRows?'disabled':'')}</div>
  <p class="muted">${model.manual?'':'La répartition deviendra manuelle et les autres circuits resteront dans leur rangée. '}Les repères C suivent l’ordre des rangées et peuvent changer.</p>`);
 }
@@ -2268,17 +2285,22 @@ function pickCircuit(no){
  if(modal.open)$('#zoomdetail').innerHTML=detail();
  else if($('#detail').getBoundingClientRect().top>innerHeight-65)$('#detail').scrollIntoView({block:'nearest',behavior:'smooth'});
 }
+// Un type modifié change la liste d'achat : le dire.
+function typeChange(before){
+ const list=model.rows.filter((r,i)=>before[i]&&before[i]!==r.type);
+ return project.ddr==='mix'&&list.length?' '+list.map(r=>'Rangée '+r.no+' en type '+r.type+'.').join(' '):'';
+}
 function moveCircuit(to){
  const c=current(),pack=packOf(c),key=c.key,old=c.no;
  syncLayout(project,model);
  const layout=project.layout.map(r=>r.filter(k=>!pack.some(x=>x.key===k)));
  const row=to==='new'?layout.push([])-1:+to-1;
  layout[row].unshift(...pack.map(x=>x.key));project.layout=layout;selected=key;
- const zoom=modal.open&&modal.className==='zoom',top=modal.scrollTop;
+ const zoom=modal.open&&modal.className==='zoom',top=modal.scrollTop,types=model.rows.map(r=>r.type);
  modal.close();refresh();
  if(zoom){zoomBoard();modal.scrollTop=top}
  const now=model.list.find(x=>x.key===key);
- toast((pack.length>1?'Circuits déplacés':'Circuit déplacé')+' vers la rangée '+now.row+'.'+(now.no!==old?' '+old+' devient '+now.no+'.':''));
+ toast((pack.length>1?'Circuits déplacés':'Circuit déplacé')+' vers la rangée '+now.row+'.'+(now.no!==old?' '+old+' devient '+now.no+'.':'')+typeChange(types));
 }
 // Glisser un disjoncteur vers une autre rangée. Au doigt, un appui long d'abord, pour laisser défiler la page.
 let drag=null,dropped=false;
@@ -2386,10 +2408,17 @@ function autoRows(){
  const f=dialog('Répartir automatiquement',`<p>VoltPlan choisira de nouveau le nombre de rangées et la place de chaque circuit. Le tableau passera de ${qty(model.rows.length,'rangée')} à ${qty(auto.rows.length,'rangée')}.</p><p class="muted">Les longueurs, les sections et les puissances saisies sont conservées. La répartition manuelle sera perdue et les repères C peuvent changer.</p>`,'','Répartir');
  saveForm(f,()=>{delete project.layout;opener={s:'[data-a="addrow"]',n:0};refresh(null,'Répartition automatique rétablie.')});
 }
+function typeReason(r){
+ if(r.type==='F')return 'Le type F est retenu à la demande pour au moins un appareil de cette rangée.';
+ if(project.ddr!=='mix')return 'VoltPlan retient le type A par défaut sur toutes les rangées, y compris pour les plaques et le lave-linge.';
+ const why=r.items.filter(needsA).map(c=>c.no);
+ return r.type==='AC'?'Le type AC est admis ici, aucun circuit de cette rangée n’exigeant un type A dans VoltPlan.':
+  why.length?'Le type A est retenu pour '+why.join(', ')+'.':'Le type A est retenu, un logement devant en compter au moins un.';
+}
 function differential(no){
  const r=model.rows[no-1],links=cs=>cs.map(c=>btn('line:'+c.no,marker(c)+'<span>'+e(c.label)+' · '+e(c.loc)+'</span>','rowlink')).join('');
  dialog('Différentiel · Rangée '+no,`<div class="note">${ico('shield',23)}<span><b>Type ${r.type} · ${r.a} A · 30 mA</b><br>${qty(r.n,'circuit')} sur 8 possibles.</span></div>
- <p>Le calibre suit la règle de l’amont. Le courant assigné de ${r.a} A est au moins égal au calibre maximal de ${project.agcp} A saisi pour le disjoncteur de branchement, sans autre source d’énergie.</p><p>${r.type==='A'?'VoltPlan retient le type A par défaut sur toutes les rangées, y compris pour les plaques et le lave-linge.':'Le type F est retenu à la demande pour au moins un appareil de cette rangée.'} Vérifier les appareils à variateur et les exigences des fabricants.</p>
+ <p>Le calibre suit la règle de l’amont. Le courant assigné de ${r.a} A est au moins égal au calibre maximal de ${project.agcp} A saisi pour le disjoncteur de branchement, sans autre source d’énergie.</p><p>${typeReason(r)} Vérifier les appareils à variateur et les exigences des fabricants. ${btn('settings','Changer le choix du type','link')}</p>
  ${rowCalc(r)}
  ${links(r.items.filter(c=>!c.solo))||'<p>Aucun circuit pour le moment. Sélectionner un circuit dans le tableau, puis Déplacer.</p>'}
  ${r.items.length>r.n?'<h3>Sur la rangée, avec un différentiel dédié</h3><p>Ces circuits ne dépendent pas de ce différentiel.</p>'+links(r.items.filter(c=>c.solo)):''}
@@ -2420,7 +2449,7 @@ function guide(){
  <h3>Commencer</h3><p>Ouvrir le menu du projet pour partir de zéro ou dupliquer l’exemple. Dans chaque pièce, compter les socles, les points lumineux et les volets filaires. Saisir séparément les appareils spécialisés. Ne pas compter leur prise une deuxième fois. Pour un appareil absent de la liste, choisir « Autre circuit » et indiquer le nom, le calibre et la section. Pour un portail, un jardin ou un abri, cocher aussi « Circuit extérieur ».</p><p>Sous le compteur de prises, sélectionner la section pour comparer les deux options hors cuisine. Sous le compteur de points lumineux, choisir les pièces à réunir sur un même circuit d’éclairage. Sélectionner un disjoncteur pour lire ses caractéristiques. Dans Circuits, compléter le trajet de chaque ligne. Les leviers servent uniquement à sélectionner les circuits.</p>
  <h3>Sections de départ et protections</h3><div class="guidetable">${[['Prises · 8 socles','1,5 mm²','16 A'],['Prises · 12 socles','2,5 mm²','20 A'],['Cuisine · 6 socles','2,5 mm²','20 A'],['Éclairage · 8 points','1,5 mm²','16 A'],['Volets filaires','1,5 mm²','16 A'],['Plaque monophasée','6 mm²','32 A'],['Four, lave-linge, lave-vaisselle, sèche-linge','2,5 mm²','20 A'],['Ballon classique','2,5 mm²','20 A'],['VMC standard ou commande tarifaire','1,5 mm²','2 A'],['Recharge · prise renforcée ou borne 16 A','2,5 mm²','20 A'],['Recharge · borne 32 A','10 mm²','40 A'],['Fil pilote','1,5 mm²','2 A'],['Radiateur ≤ 3 500 W','1,5 mm²','16 A'],['Radiateur ≤ 4 500 W','2,5 mm²','20 A']].map(([a,b,c])=>`<div><span>${a}</span><b>${b}</b><b>${c}</b></div>`).join('')}</div>
  <p>Calibres maximaux usuels, hors cas particuliers. Un circuit libre part d’une section minimale usuelle selon son calibre, sans contrôle de l’appareil raccordé. L’appli propose 10 A pour la lumière par défaut et 16 A pour un congélateur dédié. Une prise double vaut deux socles. Spots et bandeaux comptent par tranche de 300 VA dans une pièce. Les volets sont répartis sur deux départs si possible, avec cinq moteurs par groupe par choix de simulation.</p>
- <h3>Répartition du tableau</h3><p>Deux interrupteurs différentiels 30 mA au moins, huit départs maximum par appareil et séparation des circuits de prises et d’éclairage entre plusieurs différentiels quand leur nombre le permet. Type A par défaut, type F sélectionnable par appareil. Protection contre les surcharges selon la règle de l’amont, en supposant une source unique et un disjoncteur de branchement de 30, 45 ou 60 A maximum.</p>
+ <h3>Répartition du tableau</h3><p>Deux interrupteurs différentiels 30 mA au moins, huit départs maximum par appareil et séparation des circuits de prises et d’éclairage entre plusieurs différentiels quand leur nombre le permet. Type A par défaut, type F sélectionnable par appareil. Dans les paramètres, « Type AC quand il est admis » passe en type AC les rangées sans plaque, lave-linge ni circuit libre. Le type AC détecte les défauts en courant alternatif, le type A détecte aussi ceux à composante continue des appareils électroniques. Protection contre les surcharges selon la règle de l’amont, en supposant une source unique et un disjoncteur de branchement de 30, 45 ou 60 A maximum.</p>
  <p>Pour choisir soi-même, sélectionner « Ajouter une rangée » sous le tableau, puis glisser un disjoncteur vers la rangée voulue. Sur un écran tactile, appuyer longuement avant de glisser. Au clavier, sélectionner le circuit puis « Déplacer ». À l’ajout d’un appareil, « Rangée du tableau » permet de choisir sa place. Dans une rangée, l’ordre des disjoncteurs reste fixé par VoltPlan. Les autres circuits restent en place. Une rangée supplémentaire n’apparaît alors que si toutes sont pleines, et une rangée vide peut être retirée. « Répartir automatiquement » rétablit le calcul de VoltPlan. Une alerte s’affiche sous le tableau si la place libre passe sous 20 %.</p>
  <p>Chaque point de recharge et chaque circuit extérieur non fixé au bâtiment reçoit son propre disjoncteur différentiel 30 mA, de deux modules. C’est aussi le cas du congélateur quand l’option est cochée dans sa fiche. Il est raccordé en amont du différentiel de la rangée et ne compte pas parmi ses huit départs. Les radiateurs d’une même zone de fil pilote et leur départ de commande de 2 A restent sous le même différentiel, avec sept appareils au maximum par zone.</p>
  <p>Le bloc « À corriger » reste affiché dans tous les onglets tant qu’un écart est détecté. Il est repris dans le dossier imprimé, le CSV, le PDF et le SVG. Son absence ne vaut pas conformité.</p>
@@ -2497,6 +2526,7 @@ async function importProject(ev){
  for(const [k,allowed] of Object.entries({agcp:[30,45,60],width:[13,18],section:[1.5,2.5],light:[10,16]})){test(allowed.includes(raw[k]));p[k]=raw[k]}
  p.group=!!raw.group;p.studio=!!raw.studio;test(Number.isFinite(raw.up)&&raw.up>=0&&raw.up<=5);p.up=raw.up;p.upKnown=raw.upKnown;
  if(raw.link){test(Number.isFinite(raw.link.m)&&raw.link.m>0&&raw.link.m<=1000&&feedSections.includes(raw.link.s));p.link={m:raw.link.m,s:raw.link.s}}
+ if(raw.ddr!==undefined){test(raw.ddr==='mix');p.ddr='mix'}
  if(raw.spd!==undefined){test([0,2,3].includes(raw.spd));p.spd=raw.spd}
  test(Array.isArray(raw.rooms)&&raw.rooms.length<=100);
  p.rooms=raw.rooms.map(r=>{
