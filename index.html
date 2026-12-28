@@ -166,7 +166,7 @@ summary::-webkit-details-marker{display:none}
 .review summary svg:last-child{margin-left:auto}
 .review[open] summary svg:last-child{transform:rotate(180deg)}
 .review>div{color:#515f76;padding:0 24px 23px}
-.review ul{padding-left:20px}
+.review ul{padding-left:20px;margin:10px 0}.badge.hot{background:#fff1e0;color:#a54700}.rescue{margin:0 0 18px;background:#fff6e9;color:#6d4a14}.rescue .link{display:inline;padding:0 4px}
 .review li+li{margin-top:7px}
 footer{padding:26px 0 32px;gap:10px;font-size:.83rem;color:#637189}
 footer button.link{margin-left:auto;flex-shrink:0;font-size:inherit}
@@ -655,8 +655,11 @@ const devices = {
   plate:['Plaque de cuisson',32,6,'hob'],oven:['Four indépendant',20,2.5,'oven'],dish:['Lave-vaisselle',20,2.5,'dish'],
   washer:['Lave-linge',20,2.5,'wash'],dryer:['Sèche-linge',20,2.5,'wash'],freeze:['Congélateur',16,2.5,'snow'],
   water:['Chauffe-eau à accumulation',20,2.5,'water'],vent:['VMC individuelle',2,1.5,'fan'],
-  heat:['Radiateur fixe',16,1.5,'radiator'],towel:['Sèche-serviettes',16,1.5,'radiator']
+  heat:['Radiateur fixe',16,1.5,'radiator'],towel:['Sèche-serviettes',16,1.5,'radiator'],free:['Autre circuit',16,1.5,'plug']
 };
+// Circuit libre : section minimale de départ pour chaque calibre proposé.
+const freeAmps={2:1.5,10:1.5,16:1.5,20:2.5,25:4,32:6},freeSections=[1.5,2.5,4,6,10];
+const deviceName=d=>d.key==='free'?d.name:devices[d.key][0];
 const labels={p:'Prises de courant',l:'Points lumineux',v:'Volets roulants'};
 const cats={p:['Prises','socket'],l:['Éclairage','bulb'],v:['Volets','blinds'],a:['Appareils','plug'],h:['Chauffage','radiator']};
 const num=n=>n.toLocaleString('fr-FR',{maximumFractionDigits:2});
@@ -767,6 +770,11 @@ function plan(p){
     if(r.p<minSockets(r))warnings.push(r.name+' — '+qty(minSockets(r),'prise')+' au minimum pour cette pièce'+(!r.area?' (surface à préciser)':'')+'.');
     if(!r.l)warnings.push(r.name+' — aucun point lumineux saisi. Vérifier les besoins d’éclairage.');
     for(const d of r.devices){
+      if(d.key==='free'){
+        base('a',[{r,count:1}],1,null,d.a,d.s,d.name,'Circuit libre, avec le calibre et la section que tu as choisis. Faire vérifier la charge, la pose, la protection différentielle et la notice.',d.light?'bulb':'plug',d.id,{w:0,f:d.f,device:'free',light:d.light,limit:d.light?3:5});
+        if(/recharge|irve|wallbox|v[ée]hicule|\bborne\b/i.test(d.name))warnings.push(d.name+' — la recharge d’un véhicule demande une étude et une protection différentielle dédiées, que VoltPlan ne prévoit pas.');
+        continue;
+      }
       const [name,amp,section,icon]=devices[d.key], isHeat=heat(d.key);
       const upper=isHeat&&d.w>3500;
       const desc=isHeat?'Chauffage fixe résistif, hors plancher. Limite de 3 500 W en 1,5 mm² avec 16 A, ou de 4 500 W en 2,5 mm² avec 20 A. Un départ par appareil dans cette simulation.':
@@ -896,6 +904,7 @@ const loadExamples={
 };
 const scenarios={evening:'Soirée',night:'Nuit',all:'Tout allumé',none:'Tout éteint'};
 function sampleLoad(c){
+ if(c.device==='free')return [null,1];
  if(c.w)return [c.w,1];
  if(c.control)return [3,.7];
  if(c.kind==='p'){
@@ -909,6 +918,8 @@ function sampleLoad(c){
 function scheduled(c,mode){
  if(mode==='all')return true;
  if(mode==='none')return false;
+ // Usage inconnu : compter le circuit plutôt que de l'oublier.
+ if(c.device==='free')return true;
  if(c.control||(c.device==='water'&&c.hc))return mode==='night';
  if(['vent','freeze'].includes(c.device)||c.kind==='h')return true;
  if(mode==='night')return ['washer','dish','water'].includes(c.device)||c.parts.some(t=>t.r.type==='living')&&c.kind==='p';
@@ -1087,7 +1098,7 @@ function diagramData(p,m){
   const u=p.diagram?.[c.key]||{},load=power.get(c.key);
   if(c.hc)k++;
   const usage=c.kind==='p'?qty(c.n,'prise'):c.kind==='v'?qty(c.n,'volet'):c.kind==='l'?qty(c.n,'point lumineux','points lumineux'):
-   ({plate:'Plaque cuisson',oven:'Four',water:'Chauffe-eau',vent:'VMC',heat:'Radiateur'})[c.device]||(c.control?'Commande HC':c.label);
+   ({plate:'Plaque cuisson',oven:'Four',water:'Chauffe-eau',vent:'VMC',heat:'Radiateur'})[c.device]||(c.control?'Commande HC':c.device==='free'&&c.label.length>18?c.label.slice(0,17).trim()+'…':c.label);
   const errors=[c.alert?'Chute excessive':'',load.above?'Charge excessive':''].filter(Boolean);
   lines.set(c.key,{...c,usage,where:place(c),errors,color:schemColors[c.kind],u,
    kva:load.w===null?'? W':num(load.w)+' W'+(load.sample?' *':''),
@@ -1120,7 +1131,7 @@ function drawing(width){
   const color=c.color;
   if(c.control){rect(x-14,y-10,28,20,'#ffffff',color);text(x,y+4,c.ref,12,true,color,'middle');return}
   oval(x,y,12,12,color,'#ffffff',2.2);
-  if(c.kind==='l'){line(x-8,y-8,x+8,y+8,color);line(x-8,y+8,x+8,y-8,color)}
+  if(c.kind==='l'||c.light){line(x-8,y-8,x+8,y+8,color);line(x-8,y+8,x+8,y-8,color)}
   else if(c.kind==='p'){dot(x-4,y,color);dot(x+4,y,color)}
   else if(c.kind==='h'){line(x-8,y,x-5,y-5,color);line(x-5,y-5,x,y+5,color);line(x,y+5,x+5,y-5,color);line(x+5,y-5,x+8,y,color)}
   else if(c.kind==='v'||c.device==='vent')text(x,y+5,'M',13,true,color,'middle');
@@ -1489,16 +1500,93 @@ const select=(name,values,current)=>`<select name="${name}" id="${name}">${value
 const modal=$('#modal'),app=$('#app');
 let state,project,model,opened,selected,tab='board',local=true,q='',filter='all',timer;
 const storageKey='voltplan.fr.v1';
-try{state=JSON.parse(localStorage.getItem(storageKey));if(!state?.projects?.length)state=null}catch{}
+const rescueKey=storageKey+'.secours';
+let lastRaw=null,canSave=true,rescues=readRescues();
+// Un projet abîmé ne doit ni bloquer l'application ni faire perdre les autres.
+function healthy(p){
+ try{
+  const int=n=>Number.isInteger(n)&&n>=0&&n<=60;
+  if(typeof p.name!=='string'||!/^[a-z0-9]+$/.test(p.id)||!Array.isArray(p.rooms)||!p.runs||typeof p.runs!=='object')return false;
+  if(![13,18].includes(p.width)||![30,45,60].includes(p.agcp)||![1.5,2.5].includes(p.section)||![10,16].includes(p.light)||!Number.isFinite(p.up))return false;
+  if(!p.rooms.every(r=>/^[a-z0-9]+$/.test(r.id)&&typeof r.name==='string'&&Object.hasOwn(kinds,r.type)&&int(r.p)&&int(r.l)&&int(r.v)&&Array.isArray(r.devices)
+   &&r.devices.every(d=>/^[a-z0-9]+$/.test(d.id)&&Object.hasOwn(devices,d.key)&&(d.key!=='free'||typeof d.name==='string'&&freeAmps[d.a]<=d.s))))return false;
+  migrate(p);powerBalance(p,plan(p));return true;
+ }catch{return false}
+}
+function readState(raw){
+ let s;try{s=JSON.parse(raw)}catch{}
+ if(!Array.isArray(s?.projects))return {state:null,bad:true};
+ const projects=s.projects.filter(healthy);
+ return {state:projects.length?{projects,active:s.active}:null,bad:projects.length<s.projects.length};
+}
+function readRescues(){
+ try{const list=JSON.parse(localStorage.getItem(rescueKey));return Array.isArray(list)?list.filter(x=>typeof x?.raw==='string'):[]}catch{return []}
+}
+function rescue(raw){
+ try{
+  const list=readRescues();
+  if(!list.some(x=>x.raw===raw))list.push({date:new Date().toISOString(),raw});
+  localStorage.setItem(rescueKey,JSON.stringify(list.slice(-3)));rescues=readRescues();return true;
+ }catch{rescues=[{date:new Date().toISOString(),raw}];return false}
+}
+try{lastRaw=localStorage.getItem(storageKey)}catch{}
+if(lastRaw){
+ const r=readState(lastRaw);state=r.state;
+ // Sans copie de secours possible, ne rien écrire par-dessus l'original.
+ if(r.bad)canSave=rescue(lastRaw);
+}
 if(!state){const p=example();state={projects:[p],active:p.id}}
-state.projects.forEach(migrate);
 project=state.projects.find(p=>p.id===state.active)||state.projects[0];
 opened=project.rooms[0]?.id;
 const phone=()=>matchMedia('(max-width: 800px)').matches;
-function persist(){
- try {localStorage.setItem(storageKey,JSON.stringify(state));local=true}catch{local=false}
+// Un autre onglet a écrit entre-temps : garder ses projets et n'y reporter que les nôtres modifiés.
+function mergeState(raw){
+ const r=readState(raw);
+ if(r.bad&&!rescue(raw))throw Error();
+ if(!r.state)return;
+ let before=[];try{before=JSON.parse(lastRaw).projects}catch{}
+ const old=new Map((before||[]).map(p=>[p?.id,JSON.stringify(p)]));
+ const mine=new Map(state.projects.map(p=>[p.id,p])),theirs=new Set(r.state.projects.map(p=>p.id));
+ const edited=p=>JSON.stringify(p)!==old.get(p.id);
+ const list=r.state.projects.filter(p=>mine.has(p.id)||!old.has(p.id)).map(p=>mine.has(p.id)&&edited(mine.get(p.id))?mine.get(p.id):p);
+ for(const p of state.projects)if(!theirs.has(p.id)&&edited(p))list.push(p);
+ state.projects=list.length?list:[defaults()];
+ project=state.projects.find(p=>p.id===project.id)||state.projects[0];
+ state.active=project.id;
 }
+function persist(){
+ if(!canSave){local=false;return}
+ try{
+  const now=localStorage.getItem(storageKey);
+  if(now&&now!==lastRaw)mergeState(now);
+  const raw=JSON.stringify(state);
+  localStorage.setItem(storageKey,raw);lastRaw=raw;local=true;
+ }catch{local=false}
+}
+window.addEventListener('storage',ev=>{
+ if(ev.key===rescueKey){rescues=readRescues();if(!modal.open)render();return}
+ if(ev.key!==storageKey||!ev.newValue||ev.newValue===lastRaw||!local)return;
+ const r=readState(ev.newValue);
+ if(!r.state||r.bad)return;
+ const mine=project,at=r.state.projects.findIndex(p=>p.id===mine.id),next=r.state.projects[at];
+ state=r.state;lastRaw=ev.newValue;
+ const listOpen=modal.open&&!!$('#fileload');
+ if(next&&JSON.stringify(next)===JSON.stringify(mine)){
+  // Même contenu : conserver l'objet que la fenêtre ouverte est peut-être en train de modifier.
+  state.projects[at]=mine;state.active=mine.id;
+  if(listOpen)projectList();
+  return;
+ }
+ if(modal.open)modal.close();
+ if(next){project=next;state.active=next.id;if(opened&&!getRoom())opened=project.rooms[0]?.id}
+ else setProject(state.projects[0]);
+ render();
+ toast(next?'Projet mis à jour depuis un autre onglet.':'Projet supprimé dans un autre onglet. Affichage de « '+project.name+' ».');
+});
+let waiting='';
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&waiting){const t=waiting;waiting='';toast(t)}});
 function toast(txt){
+ if(document.hidden)waiting=txt;
  clearTimeout(timer);$('#toast').textContent=txt;$('#toast').className='show';
  timer=setTimeout(()=>$('#toast').className='',3000);
 }
@@ -1544,6 +1632,7 @@ function render(){
  <div class="sub">${ico('bolt',16)}230 V monophasé <i></i> Cuivre <i></i> ${btn('guide','NF C 15-100','textbtn')}</div></div>
  <div class="line controls"><span class="saved">${ico(local?'cloud':'warn',19)}${local?'Enregistré localement':'Exporte ton projet en JSON'}</span>${btn('settings',ico('settings',18)+'<span>Paramètres</span>','secondary','aria-label="Paramètres du projet"')}</div>
  </div>
+ ${rescues.length?`<div class="note rescue">${ico('warn',19)}<span><b>Une sauvegarde de ce navigateur était illisible, en tout ou en partie.</b> Les projets lisibles sont affichés et l’original est gardé de côté. ${btn('rescue','Télécharger la copie','link')} ${btn('norescue','Supprimer la copie','link')}</span></div>`:''}
  ${tab==='board'||tab==='rooms'?`<div class="workspace view-${tab}">${roomsPane()}<div class="right">${board()}<div id="detail">${detail()}</div>${review()}</div></div>`:tab==='circuits'?circuitsPane():tab==='schema'?schemaPane():tab==='power'?powerPane():partsPane()}
  ${!local?'<div class="note">Enregistrement local indisponible. Garde une copie du projet avec Exporter puis Sauvegarde du projet · JSON.</div>':''}
  <footer>${ico('shield',18)}<span>Simulation indicative pour un logement en France. Faire valider les sections, la pose et les protections par un électricien avant achat ou travaux.</span>${btn('guide','Méthode et sources','link')}</footer></main>`;
@@ -1561,7 +1650,7 @@ function roomsPane(){
  ${active?ib('room:'+r.id,'pencil','Modifier la pièce','',16):''}${ib('toggle:'+r.id,active?'up':'down',active?'Replier':'Déplier '+r.name)}</div>
  ${active?`<div class="roombody">${Object.entries(labels).map(([k,t])=>`<div class="counter"><span class="${k} tone">${ico(cats[k][1],19)}</span><span class="counterlabel">${t}${k==="p"?socketProfile(r):""}</span>
  <div class="step">${btn('dec:'+k,ico('minus',16),'',`aria-label="Retirer · ${t}" ${r[k]===0?'disabled':''}`)}<input aria-label="${t}" type="number" min="0" max="60" step="1" inputmode="numeric" data-count="${k}" value="${r[k]}">${btn('inc:'+k,ico('plus',16),'',`aria-label="Ajouter · ${t}" ${r[k]===60?'disabled':''}`)}</div></div>`).join('')}
- ${r.devices.map(d=>btn('device:'+d.id,`<span class="${heat(d.key)?'h':'a'} tone">${ico(devices[d.key][3],19)}</span>${devices[d.key][0]}${d.w?' · '+num(d.w)+' W':''}${ico('pencil',15)}`,'device')).join('')}
+ ${r.devices.map(d=>btn('device:'+d.id,`<span class="${heat(d.key)?'h':'a'} tone">${ico(devices[d.key][3],19)}</span>${e(deviceName(d))}${d.key==='free'?' · '+d.a+' A':d.w?' · '+num(d.w)+' W':''}${ico('pencil',15)}`,'device')).join('')}
  ${btn('device',ico('plus',17)+'Ajouter un appareil','addDevice')}
  ${r.p<minSockets(r)?`<div class="tip warntext">${ico('info',16)} Minimum indicatif de ${minSockets(r)} prises.</div>`:''}
  ${phone()?btn('roomView',ico('panel',18)+'Voir le tableau','primary full'):''}
@@ -1589,7 +1678,7 @@ function rail(r){
 }
 function detail(){
  const c=current();if(!c)return '';
- return `<section class="card detail"><div class="detailtop">${marker(c)}<h2>${c.label}</h2><span class="loc">${e(place(c))}</span>${btn('line:'+c.no,ico('ruler',17)+'<span>Longueur</span>','link measure','aria-label="Saisir la longueur et vérifier la section"')}</div>
+ return `<section class="card detail"><div class="detailtop">${marker(c)}<h2>${e(c.label)}</h2><span class="loc">${e(place(c))}</span>${btn('line:'+c.no,ico('ruler',17)+'<span>Longueur</span>','link measure','aria-label="Saisir la longueur et vérifier la section"')}</div>
  <div class="metrics">${[['Disjoncteur',c.a+' A'],['Section cuivre',sec(c.s)],['Utilisation',stat(c)],['Longueur',lengthText(c)]].map(([l,v],i)=>`<div><span>${l}</span>${i===3?btn('line:'+c.no,v+ico('pencil',14),'metricEdit'):`<strong>${e(v)}</strong>`}</div>`).join('')}</div>
  ${c.m?`<div class="dropnote ${c.alert?'warntext':''}">${ico(c.alert?'warn':'info',17)}<span>Chute estimée de ${num(c.drop)} % sur ${c.limit} % au total, dont ${upText()}. ${c.alert?(project.upKnown?'Section à revoir.':'Préciser l’amont dans les paramètres, puis revoir la section.'):'À confirmer sur site.'}</span></div>`:''}
  ${c.recheck?`<div class="dropnote warntext">${ico('warn',17)}<span>Le nombre de points a changé depuis la saisie de la longueur. ${btn('line:'+c.no,'Revérifier la longueur','link')}</span></div>`:''}
@@ -1597,8 +1686,8 @@ function detail(){
  </section>`;
 }
 function review(){
- return `<details class="card review" ${model.list.some(c=>c.alert)?'open':''}><summary>${ico('shield')}Points à vérifier ${ico('down',18)}</summary><div><p>Hypothèses de calcul pour le tableau principal en France, en cuivre, sans production locale. Disjoncteur de branchement de ${project.agcp} A maximum. Sections minimales de départ à confirmer selon les longueurs et la pose.</p>
- <ul>${model.warnings.map(x=>`<li>${e(x)}</li>`).join('')}<li>Contrôler la puissance disponible, la terre, les protections contre les surtensions, les notices et les caractéristiques de chaque circuit existant.</li></ul>${btn('guide','Consulter le guide','link')}</div></details>`;
+ return `<details class="card review" ${model.list.some(c=>c.alert)?'open':''}><summary>${ico('shield')}Points à vérifier ${model.warnings.length?`<span class="badge${model.list.some(c=>c.alert)?' hot':''}">${model.warnings.length}</span>`:''}${ico('down',18)}</summary><div><p>Hypothèses de calcul pour le tableau principal en France, en cuivre, sans production locale. Disjoncteur de branchement de ${project.agcp} A maximum. Sections minimales de départ à confirmer selon les longueurs et la pose.</p>
+ <ul>${model.warnings.map(x=>`<li>${e(x)}</li>`).join('')}</ul><p>Dans tous les cas, contrôler la puissance disponible, la terre, les protections contre les surtensions, les notices et les caractéristiques de chaque circuit existant.</p>${btn('guide','Consulter le guide','link')}</div></details>`;
 }
 
 function circuitRowsFor(c){
@@ -1635,7 +1724,7 @@ function materials(){
   const n=m.rows.filter(r=>r.type===t).length;
   if(n)items.push(['shield','Interrupteur différentiel','Type '+t+' · '+m.rows[0].a+' A · 30 mA · 2 modules',n]);
  }
- for(const a of [2,10,16,20,32]){
+ for(const a of [...new Set(m.list.map(c=>c.a))].sort((x,y)=>x-y)){
   const n=m.list.filter(c=>c.a===a).length;
   if(n)items.push(['bolt','Disjoncteur '+a+' A','1P+N · 1 module · courbe et pouvoir de coupure à valider',n]);
  }
@@ -1722,16 +1811,34 @@ function editDevice(uid){
  (d?btn('deldev:'+d.id,ico('trash',16)+'Supprimer cet appareil','danger'):''),'',d?'Enregistrer':'Ajouter');
  const redraw=()=>{
  const k=f.elements.appliance.value,meta=devices[k],old=k===d?.key?d:null;
+ if(k==='free'){freeForm(old);return}
  $('#deviceopt').innerHTML=(heat(k)||k==='water'?field('Puissance nominale (W)',inp('watts',old?.w||'','type="number" min="1" max="4500" step="1" required placeholder="Ex. 1500"'),'Jusqu’à 4 500 W par appareil résistif dans cette simulation.'):'')+
  (k==='water'?checkbox('hc','Pilotage en heures creuses avec contacteur et commande protégée à 2 A',old?.hc):'')+
  checkbox('typef','Prévoir un différentiel de type F pour cette rangée selon la notice',old?.f)+
  `<div class="note">${ico('info',18)}<span>${heat(k)?'Radiateur ou sèche-serviettes résistif uniquement, hors plancher chauffant.':'Base de calcul de '+meta[1]+' A en '+sec(meta[2])+'.'} Vérifier les prescriptions du fabricant, en particulier en présence d’un variateur.</span></div>`;
  };
+ function freeForm(old){
+ const a=old?.a||16,load=old&&project.loads?.['a_'+r.id+'_'+old.id];
+ const sections=(amp,s)=>freeSections.filter(x=>x>=freeAmps[amp]).map(x=>option(x,sec(x)+(x===freeAmps[amp]?' · min.':''),s)).join('');
+ $('#deviceopt').innerHTML=field('Nom du circuit',inp('dname',old?.name||'','maxlength="36" required pattern=".*\\S.*" placeholder="Ex. Portail"'))+
+ `<div class="duo">${field('Disjoncteur',select('damp',Object.keys(freeAmps).map(x=>[x,x+' A']),a))}${field('Section cuivre',`<select name="dsec" id="dsec">${sections(a,old?.s||freeAmps[a])}</select>`)}</div>`+
+ field('Puissance absorbée (W)',inp('dw',load?.w??'','type="number" min="0" max="50000" step="1" placeholder="Facultatif"'),'Se précise aussi dans Puissance, avec le facteur de puissance.')+
+ checkbox('dlight','Circuit d’éclairage, avec une chute de tension limitée à 3 %',old?.light)+
+ checkbox('typef','Prévoir un différentiel de type F pour cette rangée selon la notice',old?.f)+
+ `<div class="note">${ico('info',18)}<span>VoltPlan ne vérifie pas si ce calibre convient à l’appareil. Suivre la notice et faire valider par un électricien. Ne convient pas à une borne de recharge, à une production solaire ou à un départ triphasé.</span></div>`;
+ $('#damp').onchange=()=>{$('#dsec').innerHTML=sections($('#damp').value,Math.max(+$('#dsec').value,freeAmps[$('#damp').value]))};
+ }
  f.elements.appliance.onchange=redraw;redraw();
  saveForm(f,data=>{
   const obj=d||{id:id()};
   if(d&&d.key!==data.appliance)obj.id=id();
+  for(const k of ['name','a','s','light'])delete obj[k];
   Object.assign(obj,{key:data.appliance,hc:!!data.hc,f:!!data.typef,w:+data.watts||0});
+  if(obj.key==='free'){
+   Object.assign(obj,{name:data.dname.trim(),a:+data.damp,s:+data.dsec,light:!!data.dlight});
+   const key='a_'+r.id+'_'+obj.id;project.loads??={};
+   if(data.dw==='')delete project.loads[key];else project.loads[key]={w:+data.dw,pf:project.loads[key]?.pf??1};
+  }
   if(!d)r.devices.push(obj);refresh(obj.id);
  });
 }
@@ -1818,9 +1925,9 @@ function confirmAction(name,run){
 }
 function guide(){
  dialog('Guide de dimensionnement',`<div class="note">${ico('shield',23)}<span>Avant-projet indicatif pour un logement français en 230 V monophasé, conducteurs en cuivre. Ce calcul ne certifie pas la conformité. Faire valider le projet avant achat ou intervention.</span></div>
- <h3>Commencer</h3><p>Ouvre le menu du projet pour partir de zéro ou dupliquer l’exemple. Dans chaque pièce, compte les socles, les points lumineux et les volets filaires. Saisis séparément les appareils spécialisés. Ne compte pas leur prise une deuxième fois.</p><p>Sous le compteur de prises, touche la section pour comparer les deux options hors cuisine. Touche un disjoncteur pour lire ses caractéristiques. Dans Circuits, complète le trajet de chaque ligne. Les leviers servent uniquement à sélectionner les circuits.</p>
+ <h3>Commencer</h3><p>Ouvre le menu du projet pour partir de zéro ou dupliquer l’exemple. Dans chaque pièce, compte les socles, les points lumineux et les volets filaires. Saisis séparément les appareils spécialisés. Ne compte pas leur prise une deuxième fois. Pour un portail, un abri ou un appareil absent de la liste, choisis « Autre circuit » et indique toi-même le nom, le calibre et la section.</p><p>Sous le compteur de prises, touche la section pour comparer les deux options hors cuisine. Touche un disjoncteur pour lire ses caractéristiques. Dans Circuits, complète le trajet de chaque ligne. Les leviers servent uniquement à sélectionner les circuits.</p>
  <h3>Sections de départ et protections</h3><div class="guidetable">${[['Prises · 8 socles','1,5 mm²','16 A'],['Prises · 12 socles','2,5 mm²','20 A'],['Cuisine · 6 socles','2,5 mm²','20 A'],['Éclairage · 8 points','1,5 mm²','16 A'],['Volets filaires','1,5 mm²','16 A'],['Plaque monophasée','6 mm²','32 A'],['Four, lave-linge, lave-vaisselle, sèche-linge','2,5 mm²','20 A'],['Ballon classique','2,5 mm²','20 A'],['VMC standard ou commande tarifaire','1,5 mm²','2 A'],['Radiateur ≤ 3 500 W','1,5 mm²','16 A'],['Radiateur ≤ 4 500 W','2,5 mm²','20 A']].map(([a,b,c])=>`<div><span>${a}</span><b>${b}</b><b>${c}</b></div>`).join('')}</div>
- <p>Calibres maximaux usuels, hors cas particuliers. L’appli propose 10 A pour la lumière par défaut et 16 A pour un congélateur dédié. Une prise double vaut deux socles. Spots et bandeaux comptent par tranche de 300 VA dans une pièce. Les volets sont répartis sur deux départs si possible, avec cinq moteurs par groupe par choix de simulation.</p>
+ <p>Calibres maximaux usuels, hors cas particuliers. Un circuit libre part d’une section minimale usuelle selon son calibre, sans contrôle de l’appareil raccordé. L’appli propose 10 A pour la lumière par défaut et 16 A pour un congélateur dédié. Une prise double vaut deux socles. Spots et bandeaux comptent par tranche de 300 VA dans une pièce. Les volets sont répartis sur deux départs si possible, avec cinq moteurs par groupe par choix de simulation.</p>
  <h3>Répartition du tableau</h3><p>Deux interrupteurs différentiels 30 mA au moins, huit départs maximum par appareil et séparation des circuits de prises et d’éclairage entre plusieurs différentiels quand leur nombre le permet. Type A par défaut, type F sélectionnable par appareil. Protection contre les surcharges selon la règle de l’amont, en supposant une source unique et un disjoncteur de branchement de 30, 45 ou 60 A maximum.</p>
  <p>Une rangée par différentiel. L’estimation retient 20 % de réserve sur le coffret, deux modules par différentiel et par contacteur, un par disjoncteur. Recalculer avec les largeurs réelles et tous les auxiliaires. Les emplacements libres ne valident pas la puissance disponible.</p>
  <h3>Puissance et différentiels</h3><p>Le minimum calculé pour un logement complet est le plus grand des deux nombres suivants, 2 et le nombre de départs divisé par 8 arrondi au supérieur. Les contraintes du coffret peuvent augmenter ce nombre dans la simulation. La règle de l’amont est utilisée pour le choix entre 40 et 63 A. Le calcul comparatif par l’aval additionne 100 % des calibres des circuits de chauffage direct et d’eau chaude et 50 % des autres calibres modélisés. Les bornes de recharge sont hors périmètre.</p>
@@ -1875,7 +1982,7 @@ function printPlan(){
  <section class="printPower"><h2>Puissance et différentiels</h2><p>${e(report.title)}</p>${report.warnings.map(w=>'<p>'+e(w)+'</p>').join('')}${table(report.rows)}${table(report.lines)}</section>
  <h2>Matériel indicatif</h2>${table([['Équipement','Détails','Quantité'],...[...materials(),...wires()].map(v=>v.slice(1))])}
  <p>Accessoires, peignes, obturateurs, borniers, parafoudre, alimentation et coupure générale à compléter. Les distances saisies ne correspondent pas aux quantités de câble à acheter.</p>
- <h2>Pièces et équipements</h2>${table([['Pièce','Prises','Points lumineux','Volets','Appareils'],...project.rooms.map(r=>[r.name,r.p,r.l,r.v,r.devices.map(d=>devices[d.key][0]+(d.w?' '+d.w+' W':'')+(d.hc?' HC':'')).join(', ')])])}
+ <h2>Pièces et équipements</h2>${table([['Pièce','Prises','Points lumineux','Volets','Appareils'],...project.rooms.map(r=>[r.name,r.p,r.l,r.v,r.devices.map(d=>deviceName(d)+(d.key==='free'?' '+d.a+' A':'')+(d.w?' '+d.w+' W':'')+(d.hc?' HC':'')).join(', ')])])}
  <h2>Points à contrôler</h2><ul>${model.warnings.map(w=>'<li>'+e(w)+'</li>').join('')}<li>Vérifier la terre, la puissance de branchement, les courants de court-circuit, les notices et les protections spécifiques.</li></ul>
  <p>Repères de calcul selon les guides Hager et Schneider Electric, série NF C 15-100 de 2024. Ce document ne constitue pas un schéma de câblage ni une attestation de conformité.</p>${schemaReport()}`;
  window.print();
@@ -1903,7 +2010,9 @@ async function importProject(ev){
  x.devices=r.devices.map(d=>{
  test(Object.hasOwn(devices,d.key)&&(!d.hc||d.key==='water'));
  const w=int(d.w,4500);if(heat(d.key)||d.key==='water')test(w>0);else test(w===0);
- return {id:key(d.id),key:d.key,w,hc:!!d.hc,f:!!d.f};
+ const y={id:key(d.id),key:d.key,w,hc:!!d.hc,f:!!d.f};
+ if(d.key==='free'){y.name=clean(d.name,36);test(freeSections.includes(d.s)&&freeAmps[d.a]<=d.s);Object.assign(y,{a:d.a,s:d.s,light:!!d.light})}
+ return y;
  });return x;
  });
  test(p.rooms.reduce((n,r)=>n+r.l+r.p+r.v+r.devices.length*4,0)<3000);
@@ -1959,7 +2068,7 @@ document.addEventListener('click',ev=>{
  case 'duplicate':return newProject(p);
  case 'example':{const fresh=example();state.projects.push(fresh);setProject(fresh);break}
  case 'switch':setProject(p);break;
- case 'delproject':return confirmAction(p.name,()=>{state.projects=state.projects.filter(x=>x!==p);if(!state.projects.length)state.projects.push(defaults());if(project===p)setProject(state.projects[0])});
+ case 'delproject':return confirmAction(p.name,()=>{state.projects=state.projects.filter(x=>x.id!==p.id);if(!state.projects.length)state.projects.push(defaults());if(project.id===p.id)setProject(state.projects[0])});
  case 'import':$('#fileload').click();return;
  case 'toggle':{
  opened=opened===v?null:v;
@@ -1969,7 +2078,7 @@ document.addEventListener('click',ev=>{
  case 'delroom':return confirmAction(r.name,()=>{project.rooms=project.rooms.filter(x=>x!==r);opened=project.rooms[0]?.id;refresh()});
  case 'roomView':tab='board';render();scrollTo(0,0);return;
  case 'device':return editDevice(v);
- case 'deldev':return confirmAction(devices[r.devices.find(d=>d.id===v).key][0],()=>{r.devices=r.devices.filter(d=>d.id!==v);refresh()});
+ case 'deldev':return confirmAction(deviceName(r.devices.find(d=>d.id===v)),()=>{r.devices=r.devices.filter(d=>d.id!==v);refresh()});
  case 'inc':case 'dec':changeCount(v,r[v]+(a==='inc'?1:-1));return;
  case 'pick':{
  selected=model.list.find(c=>c.no===v).key;const zoom=modal.open;
@@ -1982,6 +2091,8 @@ document.addEventListener('click',ev=>{
  case 'diff':return differential(v);
  case 'expand':modal.className='zoom';modal.innerHTML=board(true)+'<div id="zoomdetail">'+detail()+'</div>';modal.removeAttribute('aria-labelledby');modal.setAttribute('aria-label','Aperçu du tableau');modal.showModal();return;
  case 'export':return exportDialog();
+ case 'rescue':return download(rescues.length===1?rescues[0].raw:JSON.stringify(rescues,null,2),'txt','text/plain;charset=utf-8','-secours');
+ case 'norescue':return confirmAction('la copie de secours',()=>{try{localStorage.removeItem(rescueKey)}catch{}rescues=readRescues();canSave=true});
  case 'print':return printPlan();
  case 'csv':return exportCSV();
  case 'json':return download(JSON.stringify(project,null,2),'json','application/json');
