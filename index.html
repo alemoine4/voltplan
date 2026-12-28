@@ -661,7 +661,7 @@ const num=n=>n.toLocaleString('fr-FR',{maximumFractionDigits:2});
 const sec=n=>num(n)+' mm²';
 const qty=(n,s,plural=s+'s')=>n+' '+(n>1?plural:s);
 const id=()=>Math.random().toString(36).slice(2,11)+Date.now().toString(36);
-const defaults=()=>({id:id(),name:'Mon projet',demo:false,agcp:60,width:13,section:2.5,group:false,light:10,studio:false,up:2,rooms:[],runs:{}});
+const defaults=()=>({id:id(),name:'Mon projet',demo:false,agcp:60,width:13,section:2.5,group:false,light:10,studio:false,up:1,upKnown:false,rooms:[],runs:{}});
 const room=(type,name=kinds[type],area=0,p=0,l=0,v=0,devices=[])=>({id:id(),type,name,area,p,l,v,devices:devices.map(([key,w=0])=>({id:id(),key,w,hc:false,f:false}))});
 function example(){
   return {...defaults(),demo:true,name:'Ma maison',rooms:[
@@ -672,6 +672,33 @@ function example(){
 }
 const heat=k=>['heat','towel'].includes(k);
 const drop=(m,a,s,up)=>up+2*0.0237*m*a/s/230*100;
+// Chute de tension de la liaison entre le disjoncteur de branchement et le tableau, arrondie par excès.
+const feedDrop=(m,a,s)=>Math.ceil(drop(m,a,s,0)*100-1e-6)/100;
+const feedSections=[10,16,25,35];
+// Anciennes sauvegardes : le nombre de points faisait partie de la clé du circuit.
+function migrate(p){
+  for(const name of ['runs','loads','switches','diagram']){
+    const store=p[name];
+    if(!store||typeof store!=='object')continue;
+    p[name]=Object.fromEntries(Object.entries(store).map(([key,val])=>{
+      const [kind,parts,...rest]=key.split('_');
+      if(!parts||!/-\d+(\.|$)/.test(parts))return [key,val];
+      const at=parts.split('.').map(t=>t.split('-')[1]).join('.');
+      const uid=[kind,parts.split('.').map(t=>t.split('-')[0]).join('.'),...rest].join('_');
+      return [uid,name==='runs'&&val&&typeof val==='object'?{...val,at}:val];
+    }));
+  }
+  // 2 % était l'ancienne hypothèse par défaut. Toute autre valeur a été saisie.
+  if(typeof p.upKnown!=='boolean')p.upKnown=p.up!==2;
+  return p;
+}
+// Un circuit absent du calcul reste récupérable tant que ses pièces et son appareil existent.
+function recoverable(p,key){
+  const [kind,rids,rest='']=key.split('_');
+  const rooms=(rids||'').split('.').map(rid=>p.rooms.find(r=>r.id===rid));
+  if(!rooms.every(Boolean))return false;
+  return !['a','h'].includes(kind)||rooms[0].devices.some(d=>d.id===rest.replace(/-hc$/,''));
+}
 function minSockets(r){
   if(r.type==='kitchen')return r.area&&r.area<=4?3:6;
   if(r.type==='living')return Math.max(5,Math.min(7,Math.ceil(r.area/4)));
@@ -684,11 +711,12 @@ function plan(p){
   const total=key=>rooms.reduce((sum,r)=>sum+r[key],0);
   const base=(kind,parts,n,cap,a,s,label,info,icon=cats[kind][1],key='',extra={})=>{
     const loc=parts.map(t=>t.r.name).join(', ');
-    const keyParts=parts.map(t=>t.r.id+'-'+t.count).join('.')+'_'+key;
-    const uid=kind+'_'+keyParts;
+    const uid=kind+'_'+parts.map(t=>t.r.id).join('.')+'_'+key;
     const c={kind,parts,n,cap,a,s,label,info,icon,key:uid,loc,limit:kind==='l'?3:5,...extra};
     const run=p.runs[uid];
     c.m=run?.m||0;
+    c.at=parts.map(t=>t.count).join('.');
+    c.recheck=!!(c.m&&run.at&&run.at!==c.at);
     c.s0=s;
     if(run?.s>=s)c.s=run.s;
     if(c.m)c.drop=drop(c.m,a,c.s,p.up);
@@ -782,8 +810,12 @@ function plan(p){
   if(nr>4)warnings.push('Plus de quatre rangées prévues. Étudier l’implantation et le nombre de coffrets avec un professionnel.');
   const missing=list.filter(c=>!c.m).length;
   if(missing)warnings.unshift('Longueurs à préciser pour '+qty(missing,'circuit')+'. Les sections affichées pour ces départs ne tiennent pas encore compte de la chute de tension.');
+  if(list.some(c=>c.recheck))warnings.unshift('Longueur à revérifier sur '+list.filter(c=>c.recheck).map(c=>c.no).join(', ')+'. Le nombre de points a changé depuis la saisie.');
+  if(!p.upKnown)warnings.push('Chute de tension en amont — hypothèse de '+num(p.up)+' %. Saisir la distance entre le disjoncteur de branchement et le tableau dans les paramètres.');
   if(list.some(c=>c.alert))warnings.unshift('Chute de tension estimée excessive sur '+list.filter(c=>c.alert).map(c=>c.no).join(', ')+'. Revoir le trajet et la section avant tout achat.');
-  return {list,rows,count,used,cap,free:cap-used,total,all,warnings};
+  // Départs d'un module encore possibles sans nouvelle rangée, réserve de 20 % comprise.
+  const extra=Math.max(0,Math.min(8*nr-count,Math.floor(cap*0.8)-used));
+  return {list,rows,count,used,cap,free:cap-used,extra,total,all,warnings};
 }
 
 </script>
@@ -1057,7 +1089,7 @@ function diagramData(p,m){
   const errors=[c.alert?'Chute excessive':'',load.above?'Charge excessive':''].filter(Boolean);
   lines.set(c.key,{...c,usage,where:place(c),errors,color:schemColors[c.kind],u,
    kva:load.w===null?'? W':num(load.w)+' W'+(load.sample?' *':''),
-   wire:(u.n||'?')+' × '+sec(c.s),length:c.m?num(c.m)+' m':'? m',ref:c.hc||c.control?'K'+k:'',
+   wire:(u.n||'?')+' × '+sec(c.s),length:c.m?num(c.m)+' m'+(c.recheck?' ?':''):'? m',ref:c.hc||c.control?'K'+k:'',
    controlNote:[c.hc?'Contact '+('K'+k):c.control?'Bobine K'+k:'',u.note].filter(Boolean).join(' · ')||'—',
    sample:load.sample,missing:load.w===null});
  }
@@ -1345,8 +1377,8 @@ function schemaPane(){
  const narrow=window.matchMedia('(max-width: 700px)').matches&&!v.wide;
  const drawing=narrow?phoneSchema(d,rows):fullSchema(d,rows);
  const list=[['0','Tout le tableau'],...model.rows.map(r=>[r.no,'ID '+r.no+' · Type '+r.type+' · '+r.a+' A'])];
- const missing=a.filter(c=>!c.u.n||!c.m||!c.u.curve||c.missing||c.sample);
- const msg=[a.filter(c=>!c.u.n).length+' sans nombre de conducteurs',a.filter(c=>!c.u.curve).length+' sans courbe',a.filter(c=>!c.m).length+' sans longueur',a.filter(c=>c.sample||c.missing).length+' avec puissance fictive ou inconnue'].filter(s=>!s.startsWith('0 ')).join(' · ');
+ const missing=a.filter(c=>!c.u.n||!c.m||c.recheck||!c.u.curve||c.missing||c.sample);
+ const msg=[a.filter(c=>!c.u.n).length+' sans nombre de conducteurs',a.filter(c=>!c.u.curve).length+' sans courbe',a.filter(c=>!c.m).length+' sans longueur',a.filter(c=>c.recheck).length+' avec longueur à revérifier',a.filter(c=>c.sample||c.missing).length+' avec puissance fictive ou inconnue'].filter(s=>!s.startsWith('0 ')).join(' · ');
  return `<section class="card s-card">
  <div class="cardhead s-head"><div><h2>Schéma unifilaire</h2><p>Tableau principal · ${qty(model.count,'circuit')} · ${qty(model.rows.length,'différentiel','différentiels')}</p></div>
  <div class="s-buttons">${btn('s-svg','SVG','secondary','title="Télécharger tout le schéma en dessin vectoriel"')+btn('s-pdf',ico('download',17)+'PDF <span>complet</span>','primary','title="Télécharger toutes les rangées en PDF"')}</div></div>
@@ -1457,6 +1489,7 @@ let state,project,model,opened,selected,tab='board',local=true,q='',filter='all'
 const storageKey='voltplan.fr.v1';
 try{state=JSON.parse(localStorage.getItem(storageKey));if(!state?.projects?.length)state=null}catch{}
 if(!state){const p=example();state={projects:[p],active:p.id}}
+state.projects.forEach(migrate);
 project=state.projects.find(p=>p.id===state.active)||state.projects[0];
 opened=project.rooms[0]?.id;
 const phone=()=>matchMedia('(max-width: 800px)').matches;
@@ -1470,6 +1503,8 @@ function toast(txt){
 function getRoom(rid=opened){return project.rooms.find(r=>r.id===rid)}
 function current(){return model.list.find(c=>c.key===selected)||model.list[0]}
 function place(c){return c.parts.map(t=>t.r.name+(c.parts.length>1?' × '+t.count:'')).join(', ')}
+const upText=()=>num(project.up)+' % en amont'+(project.upKnown?'':' (hypothèse)');
+function lengthText(c){return c.m?num(c.m)+' m'+(c.recheck?' ?':''):'À saisir'}
 function marker(c){return `<span class="marker ${c.kind}">${ico(c.icon,17)} ${c.no}</span>`}
 function stat(c){
  if(c.cap)return c.n+' / '+c.cap+(c.kind==='l'?' points':' prises');
@@ -1520,7 +1555,8 @@ function board(wide=false){
  return `<section class="card board ${wide?'wide':''}"><div class="cardhead"><h2>Tableau électrique</h2><div class="line"><span class="boardsize">${m.rows.length?qty(m.rows.length,'rangée')+' × '+project.width+' modules':''}</span>${ib(wide?'close':'expand',wide?'x':'expand',wide?'Fermer':'Agrandir le tableau','exp')}</div></div>
  ${m.count?`<div class="rails">${m.rows.map(r=>rail(r)).join('')}</div>
  <div class="legend">${Object.keys(cats).filter(k=>m.list.some(c=>c.kind===k)).map(k=>`<span class="${k}"><i></i>${cats[k][0]}</span>`).join('')}<span class="emptyLegend"><i></i>Libre</span></div>
- <div class="summary"><span>${ico('list',19)}<b>${m.count}</b> ${m.count===1?'circuit':'circuits'}</span><button type="button" class="summaryPower" data-a="tab:power" title="Voir le calcul des différentiels et de la puissance">${ico('shield',19)}<b>${m.rows.length}</b> différentiels</button><span><span class="bar"><i style="width:${m.used/m.cap*100}%"></i></span><b>${m.free}</b> modules libres</span></div>`:(project.rooms.length?'<div class="empty">'+ico('panel',40)+'<p>Renseigne les prises, les points lumineux ou les appareils pour afficher les circuits.</p>'+(phone()?btn('tab:rooms','Saisir les équipements','primary'):'')+'</div>':empty('Les circuits apparaîtront ici au fil de ta saisie.'))}
+ <div class="summary"><span>${ico('list',19)}<b>${m.count}</b> ${m.count===1?'circuit':'circuits'}</span><button type="button" class="summaryPower" data-a="tab:power" title="Voir le calcul des différentiels et de la puissance">${ico('shield',19)}<b>${m.rows.length}</b> différentiels</button><span><span class="bar"><i style="width:${m.used/m.cap*100}%"></i></span><b>${m.free}</b> modules libres</span></div>
+ <div class="sheetnote reserve">${ico('info',18)}<span>${m.extra?'Encore '+qty(m.extra,'départ simple possible','départs simples possibles')+' sans ajouter de rangée.':'<b>Aucun départ de plus sans nouvelle rangée.</b>'} ${m.extra<m.free?(8*m.rows.length===m.count?'Les différentiels sont à 8 circuits sur 8. ':'')+'Les modules libres servent de réserve. ':''}Le parafoudre et les auxiliaires ne sont pas comptés.</span></div>`:(project.rooms.length?'<div class="empty">'+ico('panel',40)+'<p>Renseigne les prises, les points lumineux ou les appareils pour afficher les circuits.</p>'+(phone()?btn('tab:rooms','Saisir les équipements','primary'):'')+'</div>':empty('Les circuits apparaîtront ici au fil de ta saisie.'))}
  </section>`;
 }
 function rail(r){
@@ -1535,8 +1571,9 @@ function rail(r){
 function detail(){
  const c=current();if(!c)return '';
  return `<section class="card detail"><div class="detailtop">${marker(c)}<h2>${c.label}</h2><span class="loc">${e(place(c))}</span>${btn('line:'+c.no,ico('ruler',17)+'<span>Longueur</span>','link measure','aria-label="Saisir la longueur et vérifier la section"')}</div>
- <div class="metrics">${[['Disjoncteur',c.a+' A'],['Section cuivre',sec(c.s)],['Utilisation',stat(c)],['Longueur',c.m?num(c.m)+' m':'À saisir']].map(([l,v],i)=>`<div><span>${l}</span>${i===3?btn('line:'+c.no,v+ico('pencil',14),'metricEdit'):`<strong>${e(v)}</strong>`}</div>`).join('')}</div>
- ${c.m?`<div class="dropnote ${c.alert?'warntext':''}">${ico(c.alert?'warn':'info',17)} Chute estimée de ${num(c.drop)} % sur ${c.limit} % au total. ${c.alert?'Section à revoir.':'À confirmer sur site.'}</div>`:''}
+ <div class="metrics">${[['Disjoncteur',c.a+' A'],['Section cuivre',sec(c.s)],['Utilisation',stat(c)],['Longueur',lengthText(c)]].map(([l,v],i)=>`<div><span>${l}</span>${i===3?btn('line:'+c.no,v+ico('pencil',14),'metricEdit'):`<strong>${e(v)}</strong>`}</div>`).join('')}</div>
+ ${c.m?`<div class="dropnote ${c.alert?'warntext':''}">${ico(c.alert?'warn':'info',17)}<span>Chute estimée de ${num(c.drop)} % sur ${c.limit} % au total, dont ${upText()}. ${c.alert?(project.upKnown?'Section à revoir.':'Préciser l’amont dans les paramètres, puis revoir la section.'):'À confirmer sur site.'}</span></div>`:''}
+ ${c.recheck?`<div class="dropnote warntext">${ico('warn',17)}<span>Le nombre de points a changé depuis la saisie de la longueur. ${btn('line:'+c.no,'Revérifier la longueur','link')}</span></div>`:''}
  <div class="explain">${ico('info',17)}<span>${e(c.info)}</span></div>
  </section>`;
 }
@@ -1547,7 +1584,7 @@ function review(){
 
 function circuitRowsFor(c){
  return `<button data-a="line:${c.no}" class="cRow" data-cat="${c.kind}" data-search="${e([c.no,c.label,c.loc,c.a+' A',sec(c.s),cats[c.kind][0]].join(' '))}">
- <span class="cTitle">${marker(c)}<span><b>${e(c.label)}</b><small>${e(place(c))}</small></span></span><span>${stat(c)}</span><span>${c.a} A</span><strong>${sec(c.s)}</strong><span class="${c.alert?'warntext':''}">${c.m?num(c.m)+' m':'À saisir'} ${ico('pencil',14)}</span><span class="${c.alert?'warntext':''}">${c.m?(c.alert?'⚠ ':'')+num(c.drop)+' %':'—'}</span></button>`;
+ <span class="cTitle">${marker(c)}<span><b>${e(c.label)}</b><small>${e(place(c))}</small></span></span><span>${stat(c)}</span><span>${c.a} A</span><strong>${sec(c.s)}</strong><span class="${c.alert||c.recheck?'warntext':''}" ${c.recheck?'title="Longueur à revérifier"':''}>${lengthText(c)} ${ico('pencil',14)}</span><span class="${c.alert?'warntext':''}">${c.m?(c.alert?'⚠ ':'')+num(c.drop)+' %':'—'}</span></button>`;
 }
 function circuitsPane(){
  return `<section class="card sheet"><div class="cardhead"><h2>Circuits <small>${model.count}</small></h2>
@@ -1574,7 +1611,7 @@ function filterList(){
 function materials(){
  const m=model;
  if(!m.count)return [];
- const items=[['panel','Coffret de répartition',qty(m.rows.length,'rangée')+' de '+project.width+' modules · '+m.free+' libres',1]];
+ const items=[['panel','Coffret de répartition',qty(m.rows.length,'rangée')+' de '+project.width+' modules · '+m.free+' libres, hors parafoudre et auxiliaires',1]];
  for(const t of ['A','F']){
   const n=m.rows.filter(r=>r.type===t).length;
   if(n)items.push(['shield','Interrupteur différentiel','Type '+t+' · '+m.rows[0].a+' A · 30 mA · 2 modules',n]);
@@ -1622,13 +1659,17 @@ function setProject(p){
  diagramView={row:0,zoom:1,wide:false};state.active=p.id;project=p;selected=null;opened=p.rooms[0]?.id;tab='board';q='';filter='all';scrollTo(0,0);
 }
 function refresh(k=null){
+ const before=new Map(model.list.map(c=>[c.key,c]));
  model=plan(project);
  if(k){const c=model.list.filter(c=>c.parts.some(t=>t.r.id===opened)&&(c.kind===k||c.key.endsWith('_'+k))).at(-1);if(c)selected=c.key;}
  const keys=new Set(model.list.map(c=>c.key));
- let erased=false;
- for(const uid in project.runs)if(!keys.has(uid)){delete project.runs[uid];erased=true}
- for(const store of [project.loads,project.switches,project.diagram])if(store)for(const uid in store)if(!keys.has(uid)){delete store[uid];erased=true}
- if(erased)toast('Circuits modifiés. Vérifie le repérage, les longueurs et les puissances des départs recomposés.');
+ const filled=key=>project.runs[key]?.m||project.runs[key]?.s||project.loads?.[key]||project.diagram?.[key];
+ const aside=[...before.keys()].some(key=>!keys.has(key)&&filled(key)&&recoverable(project,key));
+ const check=model.list.filter(c=>c.recheck&&before.get(c.key)?.at!==c.at);
+ // Les données des circuits recomposés sont gardées de côté et reviennent avec la répartition d'origine.
+ for(const store of [project.runs,project.loads,project.switches,project.diagram])if(store)for(const uid in store)if(!keys.has(uid)&&!recoverable(project,uid))delete store[uid];
+ if(aside)toast('Circuits recomposés. Certaines saisies sont mises de côté et reviendront si tu rétablis la répartition.');
+ else if(check.length)toast('Saisies conservées. Longueur à revérifier sur '+check.map(c=>c.no).join(', ')+'.');
  persist();render();
 }
 function editRoom(rid){
@@ -1685,11 +1726,28 @@ function settings(){
  (p.rooms.some(r=>r.profile)?checkbox('reset','Réinitialiser les sections personnalisées par pièce. Changer la section générale les réinitialise également.',false):'')+
  field('Répartition des prises',select('group',[[0,'Séparer les pièces'],[1,'Regrouper les pièces']],+p.group),'Le groupement suit l’ordre des pièces. Vérifier le cheminement réel.')+
  `<div class="duo">${field('Éclairage',select('light',[[10,'10 A · 1,5 mm²'],[16,'16 A · 1,5 mm²']],p.light))}${field('Largeur du coffret',select('width',[[13,'13 modules'],[18,'18 modules']],p.width))}</div>`+
- field('Chute de tension en amont (%)',inp('up',p.up,'type="number" step="0.01" min="0" max="5" required'),'Hypothèse initiale de 2 % entre l’origine de l’installation et le tableau. La remplacer par la valeur réelle calculée.')+
+ `<div class="duo">${field('Distance branchement-tableau (m)',inp('linkm',p.link?.m||'','type="number" step="0.1" min="0.1" max="1000" inputmode="decimal" placeholder="Inconnue"'))}${field('Section de la liaison (cuivre)',select('links',feedSections.map(x=>[x,sec(x)]),p.link?.s||16))}</div>`+
+ field('Chute de tension en amont (%)',inp('up',p.up,'type="number" step="0.01" min="0" max="5" required'),'<span id="uphint"></span>')+
  checkbox('studio','Studio avec une seule pièce principale',p.studio)+
- '<p class="muted">Une modification de la répartition peut effacer les longueurs des circuits recomposés. Les sections augmentées manuellement sont conservées si les circuits restent identiques.</p>','', 'Enregistrer');
+ '<p class="muted">Les saisies suivent chaque circuit tant qu’il dessert les mêmes pièces. Si la répartition change, elles sont mises de côté et reviennent avec la répartition d’origine.</p>','', 'Enregistrer');
+ const oldUp=p.up;
+ const showUp=()=>{
+  const x=f.elements,m=+x.linkm.value,on=m>0;
+  x.up.readOnly=on;
+  if(on)x.up.value=feedDrop(m,+x.agcp.value,+x.links.value);
+  const over=on&&+x.up.value>5;
+  $('#uphint').className=over?'warntext':'';
+  $('#uphint').textContent=over?'Plus de 5 % avant le tableau. Revoir la section ou la distance de la liaison.':
+   on?'Calculée au calibre maximal de branchement. Ce calcul ne dimensionne pas la liaison.':
+   'Sans distance, VoltPlan garde cette valeur. '+(p.upKnown?'':'Hypothèse à remplacer. ')+'1 % correspond à environ 13 m en 16 mm² sous 60 A.';
+  return !over;
+ };
+ f.oninput=showUp;showUp();
  saveForm(f,d=>{
   if(!d.name.trim()){f.elements.name.focus();return false}
+  if(!showUp()){f.elements.linkm.focus();return false}
+  if(+d.linkm>0)p.link={m:+d.linkm,s:+d.links};else delete p.link;
+  p.upKnown=!!p.link||p.upKnown||+d.up!==oldUp;
   if(p.section!==+d.section||d.reset)for(const r of p.rooms)delete r.profile;
   if(p.incoming && p.agcp!==+d.agcp)delete p.incoming;
   Object.assign(p,{name:d.name.trim(),agcp:+d.agcp,width:+d.width,section:+d.section,light:+d.light,group:!!+d.group,studio:!!d.studio,up:+d.up});
@@ -1707,10 +1765,10 @@ function editLine(no){
  const show=()=>{
   const length=+f.elements.m.value,s=+f.elements.s.value;
   const est=drop(length,c.a,s,project.up),alert=est>c.limit;
-  $('#result').innerHTML=length>0&&f.elements.m.validity.valid?`<div class="dropcalc ${alert?'over':''}"><span>Chute de tension totale estimée</span><strong>${num(est)} % / ${c.limit} %</strong><progress value="${Math.min(est,c.limit)}" max="${c.limit}"></progress><p>${alert?'Seuil dépassé dans cette simulation. Revoir la section, le trajet et l’amont avec un électricien.':'Estimation sous le seuil ou à sa limite. Les autres critères de dimensionnement restent à contrôler.'}</p></div>`:'<div class="note">La longueur est nécessaire pour estimer la chute de tension.</div>';
+  $('#result').innerHTML=length>0&&f.elements.m.validity.valid?`<div class="dropcalc ${alert?'over':''}"><span>Chute de tension totale estimée</span><strong>${num(est)} % / ${c.limit} %</strong><small>${num(est-project.up)} % sur la ligne + ${upText()}</small><progress value="${Math.min(est,c.limit)}" max="${c.limit}"></progress><p>${alert?'Seuil dépassé dans cette simulation. '+(project.upKnown?'':'Commence par préciser l’amont dans les paramètres. ')+'Revoir la section, le trajet et l’amont avec un électricien.':'Estimation sous le seuil ou à sa limite. Les autres critères de dimensionnement restent à contrôler.'}</p></div>`:'<div class="note">La longueur est nécessaire pour estimer la chute de tension.</div>';
  };
  f.oninput=show;show();
- saveForm(f,d=>{project.runs[c.key]={m:+d.m,s:+d.s===c.s0?0:+d.s};selected=c.key;});
+ saveForm(f,d=>{project.runs[c.key]={m:+d.m,s:+d.s===c.s0?0:+d.s,at:c.at};selected=c.key;});
 }
 function differential(no){
  const r=model.rows[no-1];
@@ -1749,7 +1807,7 @@ function guide(){
  <h3>Puissance et différentiels</h3><p>Le minimum calculé pour un logement complet est le plus grand des deux nombres suivants, 2 et le nombre de départs divisé par 8 arrondi au supérieur. Les contraintes du coffret peuvent augmenter ce nombre dans la simulation. La règle de l’amont est utilisée pour le choix entre 40 et 63 A. Le calcul comparatif par l’aval additionne 100 % des calibres des circuits de chauffage direct et d’eau chaude et 50 % des autres calibres modélisés. Les bornes de recharge sont hors périmètre.</p>
  <p>L’onglet Puissance simule un instant donné. La puissance en watts est la somme des charges cochées. Chaque puissance en VA est obtenue en divisant les watts absorbés par le facteur de puissance (FP) de la charge. La somme des VA constitue une estimation haute pour les valeurs saisies, hors pointes de démarrage. L’intensité équivalente est cette somme divisée par 230 V. Ne pas additionner les calibres pour estimer l’abonnement.</p>
  <p>Les scénarios Soirée et Nuit ne sont que des exemples de simultanéité. Vérifie les cases actives. Les valeurs d’exemple sont fictives et ne constituent pas une puissance imposée par prise. Les prises utilisent une enveloppe par pièce répartie selon le nombre de socles de chaque départ. Pour un projet vide, saisis les puissances réelles ou active les exemples. Pour les radiateurs et le ballon, la puissance saisie dans la pièce est reprise avec un FP de 1. Modifier une puissance de chauffage modifie aussi le calcul du circuit.</p>
- <h3>Longueur et chute de tension</h3><p>En régime établi, charge résistive en bout de ligne et cuivre chaud, la simulation ajoute à la chute en amont la valeur 100 × 2 × 0,0237 × L × I / (230 × S), avec L en mètres aller, I en ampères au calibre du disjoncteur et S en mm². Les repères globaux sont de 3 % en éclairage et de 5 % pour les autres usages. La réactance et les démarrages moteurs ne sont pas modélisés.</p>
+ <h3>Longueur et chute de tension</h3><p>En régime établi, charge résistive en bout de ligne et cuivre chaud, la simulation ajoute à la chute en amont la valeur 100 × 2 × 0,0237 × L × I / (230 × S), avec L en mètres aller, I en ampères au calibre du disjoncteur et S en mm². La chute en amont vient de la distance et de la section saisies dans les paramètres, avec la même formule au calibre maximal de branchement. À défaut, un nouveau projet retient une hypothèse de 1 %. Les repères globaux sont de 3 % en éclairage et de 5 % pour les autres usages. La réactance et les démarrages moteurs ne sont pas modélisés.</p>
  <h3>Limites</h3><p>Les minimums par pièce sont des rappels partiels pour le neuf. Vérifier les exigences du chantier, les usages multimédias, la terre, les volumes de salle d’eau, les circuits extérieurs, la sélectivité, les modes de pose, le regroupement, la température, le courant admissible, le court-circuit, la coupure d’urgence et le parafoudre. Ne jamais augmenter le calibre d’un disjoncteur existant à partir de cette simulation.</p>
  <p>Hors périmètre du calcul automatique, notamment les tableaux divisionnaires, le triphasé, les bornes de recharge, les pompes à chaleur, les installations photovoltaïques, les planchers chauffants et la distribution en aluminium.</p>
  <h3>Schéma unifilaire</h3>
@@ -1779,9 +1837,9 @@ function download(data,ext,mime,suffix=''){
 }
 function tabular(){
  return [['Repère','Pièces','Usage','Quantité','Rangée','Différentiel 30 mA','Disjoncteur','Section simulée','Aller','Chute totale','État du calcul'],
- ...model.list.map(c=>[c.no,place(c),c.label,stat(c),c.row,c.diff+' '+model.rows[c.row-1].a+' A',c.a+' A',sec(c.s),c.m?num(c.m)+' m':'—',c.m?num(c.drop)+' %':'—',c.alert?'Seuil dépassé':c.m?'À confirmer':'Longueur inconnue'])];
+ ...model.list.map(c=>[c.no,place(c),c.label,stat(c),c.row,c.diff+' '+model.rows[c.row-1].a+' A',c.a+' A',sec(c.s),c.m?num(c.m)+' m':'—',c.m?num(c.drop)+' %':'—',[c.alert?'Seuil dépassé':'',c.recheck?'Longueur à revérifier':''].filter(Boolean).join(' · ')||(c.m?'À confirmer':'Longueur inconnue')])];
 }
-const limits=()=>`France · 230 V monophasé · cuivre · disjoncteur de branchement ${project.agcp} A max. · chute amont ${num(project.up)} % · sans autre source d’énergie.`;
+const limits=()=>`France · 230 V monophasé · cuivre · disjoncteur de branchement ${project.agcp} A max. · chute amont ${num(project.up)} %${project.upKnown?'':' (hypothèse)'} · sans autre source d’énergie.`;
 const caution='Simulation indicative à valider par un électricien avant achat et travaux. Les sections et calibres restent à confirmer selon les charges, la pose, les longueurs et les notices.';
 function exportCSV(){
  const safe=v=>'"'+(/^[\s]*[=+@-]/.test(String(v))?"'":"")+String(v).replaceAll('"','""')+'"';
@@ -1812,9 +1870,11 @@ async function importProject(ev){
  const int=(v,limit)=>{test(Number.isInteger(v)&&v>=0&&v<=limit);return v};
  const ids=new Set();
  const key=x=>{test(typeof x==='string'&&/^[a-z0-9]{6,30}$/.test(x)&&!ids.has(x));ids.add(x);return x};
+ migrate(raw);
  const p=defaults();p.name=clean(raw.name,40);
  for(const [k,allowed] of Object.entries({agcp:[30,45,60],width:[13,18],section:[1.5,2.5],light:[10,16]})){test(allowed.includes(raw[k]));p[k]=raw[k]}
- p.group=!!raw.group;p.studio=!!raw.studio;test(Number.isFinite(raw.up)&&raw.up>=0&&raw.up<=5);p.up=raw.up;
+ p.group=!!raw.group;p.studio=!!raw.studio;test(Number.isFinite(raw.up)&&raw.up>=0&&raw.up<=5);p.up=raw.up;p.upKnown=raw.upKnown;
+ if(raw.link){test(Number.isFinite(raw.link.m)&&raw.link.m>0&&raw.link.m<=1000&&feedSections.includes(raw.link.s));p.link={m:raw.link.m,s:raw.link.s}}
  test(Array.isArray(raw.rooms)&&raw.rooms.length<=100);
  p.rooms=raw.rooms.map(r=>{
  test(Object.hasOwn(kinds,r.type)&&Array.isArray(r.devices)&&r.devices.length<=60);
@@ -1832,6 +1892,7 @@ async function importProject(ev){
  const run=raw.runs?.[c.key];if(!run)continue;
  test(Number.isFinite(run.m)&&run.m>=0&&run.m<=1000&&[0,1.5,2.5,4,6,10,16,25,35].includes(run.s));
  p.runs[c.key]={m:run.m,s:run.s};
+ if(typeof run.at==='string'&&/^\d{1,2}(\.\d{1,2}){0,99}$/.test(run.at))p.runs[c.key].at=run.at;
  }
  importDiagram(p,raw,test);importPower(p,raw,test);state.projects.push(p);setProject(p);persist();modal.close();render();toast('Projet importé dans une nouvelle copie.');
  }catch{modal.close();toast('Fichier invalide ou trop volumineux. Utilise une sauvegarde VoltPlan.')}
@@ -1925,7 +1986,7 @@ function compare(){
  }).join('');
  const f=dialog('Comparer les sections',`<p class="muted">${e(scope)} · ${qty(amount,'prise')} de courant</p><div class="compare">${cards}</div>
  <div class="note">${ico('info',19)}<span>La section s’applique ${group?'aux prises regroupées hors cuisine':'aux prises de cette pièce'}. Le nombre de socles ne suffit pas pour choisir. Vérifie aussi les appareils utilisés simultanément et la distance au tableau.</span></div>
- <p class="muted">Les sections augmentées manuellement sont conservées sur les circuits inchangés. Pour les départs recomposés, ressaisir les longueurs. Ne pas modifier une protection existante sans vérifier toute la ligne.</p>`,'','Appliquer');
+ <p class="muted">Les longueurs et les sections augmentées manuellement sont conservées. Revérifier les longueurs des départs dont le nombre de prises change. Ne pas modifier une protection existante sans vérifier toute la ligne.</p>`,'','Appliquer');
  saveForm(f,d=>{if(group)project.section=+d.profile;else r.profile=+d.profile;refresh('p')});
 }
 
