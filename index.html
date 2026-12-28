@@ -112,6 +112,22 @@ nav button:hover,.ghost:hover,.textbtn:hover,.projectname:hover,.roomtoggle:hove
 .rowtools .addDevice{flex:1 1 210px;width:auto}
 .rowtools span{font-size:.85rem;color:var(--muted)}
 .rowtools .link{margin-left:6px;font-size:inherit}
+.rowtools small{flex:1 0 100%;font-size:.83rem;color:var(--muted)}
+.lowreserve{display:flex;gap:9px;margin:14px var(--px) 4px;padding:11px 14px;border:1px solid #f0c08a;border-radius:10px;background:#fff5e6;color:#7a3208;font-size:.88rem}
+.lowreserve svg{flex-shrink:0;color:#b4420e;margin-top:1px}
+.summary .low,.summary .low b{color:#ae450c}.low .bar i{background:#d9691f}
+.module[data-a^="pick:"]{cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.dragging,.dragging *{cursor:grabbing!important;user-select:none;-webkit-user-select:none}
+.railrow{border-radius:8px}
+#rowopt:not(:empty){margin-top:16px}
+.dropok{background:#dfeaff;box-shadow:0 0 0 5px #dfeaff}
+.dropok.dropover{background:#a9c7ff;box-shadow:0 0 0 5px #a9c7ff}
+.dropno{opacity:.5}
+.lifted{opacity:.35}
+.addDevice.dropover{background:#a9c7ff;border-color:var(--blue)}
+.dragcard{position:fixed;z-index:1000;pointer-events:none;display:flex;align-items:center;gap:9px;max-width:min(330px,94vw);padding:9px 13px;border:2px solid var(--blue);border-radius:12px;background:white;box-shadow:var(--shadow);font-size:.88rem}
+.dragcard small{display:block;margin-top:2px;color:#1e50aa}
+.dragcard.refused{border-color:#b4420e}.dragcard.refused small{color:#ae450c}
 .rowmeta .rmrow{width:40px;height:36px;margin:-10px -9px -10px -4px;color:#ae450c}
 .dropnote .link{font-size:inherit}
 .rowline{display:flex;align-items:center;gap:8px 10px;margin-top:14px;font-size:.87rem}
@@ -254,7 +270,7 @@ dialog::backdrop{background:#10203865;backdrop-filter:blur(3px)}
 .zoom{width:min(1220px,96%)}
 .zoom .card{box-shadow:none;border:0}
 .zoom .detail{border-top:1px solid var(--stroke)}
-#toast{position:fixed;bottom:25px;left:50%;transform:translate(-50%,20px);padding:12px 18px;font-size:.91rem;background:#152845;color:white;border-radius:12px;box-shadow:var(--shadow);z-index:999;transition:.18s;opacity:0;pointer-events:none;max-width:90vw;width:max-content}
+#toast{position:fixed;inset:auto auto 25px 50%;margin:0;border:0;transform:translate(-50%,20px);padding:12px 18px;font-size:.91rem;background:#152845;color:white;border-radius:12px;box-shadow:var(--shadow);z-index:999;transition:.18s;opacity:0;pointer-events:none;max-width:90vw;width:max-content}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 @media(max-width:1120px){
  .wrap{width:94%}.workspace{gap:17px}.board{--px:17px}.rails{padding:13px}.cardhead{padding:0 18px}.detail{padding:18px}.legend{gap:9px 14px}.top{gap:38px}nav{gap:17px}.roomlist{padding:0 10px}.roombody{padding:8px 11px 13px}.roomtoggle{min-height:65px}.counter{font-size:.9rem;gap:8px}.metrics strong,.metricEdit{font-size:1.1rem}.bar{width:34px}
@@ -664,7 +680,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <div id="app"></div>
 <dialog id="modal"></dialog>
 <section id="paper"></section>
-<div id="toast" role="status" aria-live="polite"></div>
+<div id="toast" popover="manual" role="status" aria-live="polite"></div>
 <noscript>Activer JavaScript pour ouvrir VoltPlan.</noscript>
 <script>
 'use strict';
@@ -853,6 +869,9 @@ function plan(p){
     r.items.forEach(c=>{c.no='C'+String(list.length+1).padStart(2,'0');c.row=r.no;c.diff=r.type;list.push(c)});
   }
   const used=rows.reduce((s,r)=>s+r.used,0),cap=nr*p.width;
+  // Rangées à ajouter pour retrouver 20 % de place libre, différentiels compris.
+  let need=0;
+  while(used+2*need>Math.floor((nr+need)*p.width*0.8))need++;
   if(socketCount<2)warnings.push('Prises — prévoir une répartition sous deux différentiels pour un logement complet.');
   if(total('l')<(p.studio?1:2))warnings.push('Éclairage — prévoir '+(p.studio?'au moins un circuit.':'au moins deux circuits répartis entre deux différentiels.'));
   if(!all.some(d=>d.key==='plate'))warnings.push('Vérifier la présence d’un départ cuisson monophasé de 32 A dans le logement.');
@@ -868,7 +887,7 @@ function plan(p){
   if(list.some(c=>c.alert))warnings.unshift('Chute de tension estimée excessive sur '+list.filter(c=>c.alert).map(c=>c.no).join(', ')+'. Revoir le trajet et la section avant tout achat.');
   // Départs d'un module encore possibles sans nouvelle rangée, réserve de 20 % comprise en répartition automatique.
   const extra=manual?rows.reduce((n,r)=>n+Math.min(8-r.items.length,p.width-r.used),0):Math.max(0,Math.min(8*nr-count,Math.floor(cap*0.8)-used));
-  return {list,rows,manual,count,used,cap,free:cap-used,extra,total,all,warnings};
+  return {list,rows,manual,count,used,cap,free:cap-used,need,extra,total,all,warnings};
 }
 
 </script>
@@ -1630,7 +1649,14 @@ window.addEventListener('storage',ev=>{
 });
 let waiting='';
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&waiting){const t=waiting;waiting='';toast(t)}});
+// Garder le message au-dessus de la fenêtre ouverte.
+function raiseToast(){
+ const t=$('#toast');if(!t.showPopover)return;
+ if(t.matches(':popover-open'))t.hidePopover();
+ t.showPopover();
+}
 function toast(txt){
+ if(modal.open)raiseToast();
  if(document.hidden)waiting=txt;
  clearTimeout(timer);$('#toast').textContent=txt;$('#toast').className='show';
  timer=setTimeout(()=>$('#toast').className='',Math.max(3000,txt.length*55));
@@ -1662,6 +1688,7 @@ function focusBack(mark){
  el?.focus({preventScroll:true});
 }
 function render(){
+ dragEnd();
  const mark=focusMark();
  const oldScroll=$('.s-stage')?.scrollLeft||0;
  model=plan(project);
@@ -1704,23 +1731,24 @@ function roomsPane(){
 }
 function zoomBoard(){
  modal.className='zoom';modal.innerHTML=board(true)+'<div id="zoomdetail">'+detail()+'</div>';
- modal.removeAttribute('aria-labelledby');modal.setAttribute('aria-label','Aperçu du tableau');modal.showModal();
+ modal.removeAttribute('aria-labelledby');modal.setAttribute('aria-label','Aperçu du tableau');modal.showModal();raiseToast();
 }
 const empty=s=>`<div class="empty">${ico('home',38)}<p>${s}</p>${btn('room',ico('plus',18)+'Ajouter une pièce','primary')}</div>`;
 function board(wide=false){
  const m=model;
  return `<section class="card board ${wide?'wide':''}"><div class="cardhead"><h2>Tableau électrique</h2><div class="line"><span class="boardsize">${m.rows.length?qty(m.rows.length,'rangée')+' × '+project.width+' modules':''}</span>${ib(wide?'close':'expand',wide?'x':'expand',wide?'Fermer':'Agrandir le tableau','exp')}</div></div>
  ${m.count?`<div class="rails">${m.rows.map(r=>rail(r)).join('')}</div>
- <div class="rowtools">${btn('addrow',ico('plus',17)+'Ajouter une rangée','addDevice')}${m.manual?`<span>Répartition manuelle ${btn('autorows','Répartir automatiquement','link')}</span>`:''}</div>
+ ${m.need?`<div class="lowreserve">${ico('warn',19)}<span><b>Réserve sous 20 %.</b> ${qty(m.free,'module libre','modules libres')} sur ${m.cap}, soit ${Math.floor(m.free/m.cap*100)} %. ${m.rows.length+m.need>maxRows?'Réduire le nombre de circuits ou choisir un coffret plus large.':'Ajouter '+(m.need===1?'une rangée':qty(m.need,'rangée'))+' pour la rétablir.'}</span></div>`:''}
+ <div class="rowtools">${btn('addrow',ico('plus',17)+'Ajouter une rangée','addDevice')}${m.manual?`<span>Répartition manuelle ${btn('autorows','Répartir automatiquement','link')}</span>`:''}<small>${matchMedia('(pointer: coarse)').matches?'Pour changer un disjoncteur de rangée, appuyer longuement dessus, puis le glisser.':'Pour changer un disjoncteur de rangée, le glisser vers une autre.'}</small></div>
  <div class="legend">${Object.keys(cats).filter(k=>m.list.some(c=>c.kind===k)).map(k=>`<span class="${k}"><i></i>${cats[k][0]}</span>`).join('')}<span class="emptyLegend"><i></i>Libre</span></div>
- <div class="summary"><span>${ico('list',19)}<b>${m.count}</b> ${m.count===1?'circuit':'circuits'}</span><button type="button" class="summaryPower" data-a="tab:power" title="Voir le calcul des différentiels et de la puissance">${ico('shield',19)}<b>${m.rows.length}</b> différentiels</button><span><span class="bar"><i style="width:${m.used/m.cap*100}%"></i></span><b>${m.free}</b> modules libres</span></div>
+ <div class="summary"><span>${ico('list',19)}<b>${m.count}</b> ${m.count===1?'circuit':'circuits'}</span><button type="button" class="summaryPower" data-a="tab:power" title="Voir le calcul des différentiels et de la puissance">${ico('shield',19)}<b>${m.rows.length}</b> différentiels</button><span class="${m.need?'low':''}"><span class="bar"><i style="width:${m.used/m.cap*100}%"></i></span><b>${m.free}</b> modules libres (${Math.floor(m.free/m.cap*100)} %)</span></div>
  <div class="sheetnote reserve">${ico('info',18)}<span>${m.extra?'Encore '+qty(m.extra,'départ simple possible','départs simples possibles')+' sans ajouter de rangée.':'<b>Aucun départ de plus sans nouvelle rangée.</b>'} ${m.extra<m.free?(8*m.rows.length===m.count?'Les différentiels sont à 8 circuits sur 8. ':'')+'Les modules libres servent de réserve. ':''}Le parafoudre et les auxiliaires ne sont pas comptés.</span></div>`:(project.rooms.length?'<div class="empty">'+ico('panel',40)+'<p>Renseigner les prises, les points lumineux ou les appareils pour afficher les circuits.</p>'+(phone()?btn('tab:rooms','Saisir les équipements','primary'):'')+'</div>':empty('Les circuits apparaîtront ici au fil de la saisie.'))}
  </section>`;
 }
 const removable=r=>model.manual&&!r.items.length&&model.rows.length>2;
 function rail(r){
  const diff=`Type ${r.type} · ${r.a} A · 30 mA`;
- return `<div class="railrow"><div class="rowmeta"><b>Rangée ${r.no}</b><span>${diff}</span><small>${r.items.length} / 8 circuits</small>${removable(r)?ib('rmrow:'+r.no,'trash','Retirer la rangée '+r.no,'rmrow',16):''}</div>
+ return `<div class="railrow" data-row="${r.no}"><div class="rowmeta"><b>Rangée ${r.no}</b><span>${diff}</span><small>${r.items.length} / 8 circuits</small>${removable(r)?ib('rmrow:'+r.no,'trash','Retirer la rangée '+r.no,'rmrow',16):''}</div>
  <div class="rail w${project.width}" style="--width:${project.width}">
  ${btn('diff:'+r.no,`<span class="face"><span class="rating">${r.a} A</span><span class="test">T</span><span class="status"></span><span class="socketToggle"><i></i></span></span><span class="strip">ID ${r.no}</span>`,'module diff',`title="Interrupteur différentiel · ${diff}" aria-label="Interrupteur différentiel ${r.no} · ${diff}"`)}
  ${r.items.map(c=>`${btn('pick:'+c.no,`<span class="face"><span class="rating">${c.a} A</span><span class="status"></span><span class="socketToggle"><i></i></span></span><span class="strip">${ico(c.icon,18)}<span>${c.no}</span></span>${c.alert?'<span class="flag">!</span>':''}`,'module '+c.kind+(selected===c.key?' picked':''),`aria-pressed="${selected===c.key}" title="${e(c.no+' · '+c.label+' · '+c.loc+' · '+c.a+' A · '+sec(c.s))}" aria-label="${e(c.no+' '+c.label+' '+c.loc+' '+c.a+' A '+sec(c.s))}"`)}
@@ -1836,7 +1864,7 @@ function followRows(before,m){
  }
 }
 function refresh(k=null,msg=''){
- const before=new Map(model.list.map(c=>[c.key,c])),rowsBefore=model.rows.length;
+ const before=new Map(model.list.map(c=>[c.key,c])),rowsBefore=model.rows.length,lowBefore=model.need;
  model=plan(project);
  let grown='';
  if(project.layout){
@@ -1850,9 +1878,11 @@ function refresh(k=null,msg=''){
  const check=model.list.filter(c=>c.recheck&&before.get(c.key)?.at!==c.at);
  // Les données des circuits recomposés sont gardées de côté et reviennent avec la répartition d'origine.
  for(const store of [project.runs,project.loads,project.switches,project.diagram])if(store)for(const uid in store)if(!keys.has(uid)&&!recoverable(project,uid))delete store[uid];
- if(msg||grown)toast(msg||grown);
- else if(aside)toast('Circuits recomposés. Certaines saisies sont mises de côté et reviendront avec la répartition d’origine.');
- else if(check.length)toast('Saisies conservées. Longueur à revérifier sur '+check.map(c=>c.no).join(', ')+'.');
+ if(typeof msg==='function')msg=msg();
+ const text=[msg||grown||(aside?'Circuits recomposés. Certaines saisies sont mises de côté et reviendront avec la répartition d’origine.':
+  check.length?'Saisies conservées. Longueur à revérifier sur '+check.map(c=>c.no).join(', ')+'.':''),
+  model.need&&!lowBefore?'Attention, la réserve passe sous 20 % de place libre.':''].filter(Boolean).join(' ');
+ if(text)toast(text);
  persist();render();
 }
 function editRoom(rid){
@@ -1882,9 +1912,27 @@ function editDevice(uid){
  const r=getRoom(),d=r.devices.find(d=>d.id===uid);
  const key=d?.key||({kitchen:'oven',bath:'towel',wash:'washer'}[r.type]||'heat');
  const f=dialog(d?'Modifier l’appareil':'Ajouter un appareil',`<p class="muted">${e(r.name)} · Un départ dédié pour chaque appareil.</p>`+
- field('Appareil',select('appliance',Object.entries(devices).map(([k,a])=>[k,a[0]]),key))+'<div id="deviceopt"></div>'+
+ field('Appareil',select('appliance',Object.entries(devices).map(([k,a])=>[k,a[0]]),key))+'<div id="deviceopt"></div><div id="rowopt"></div>'+
  (d?btn('deldev:'+d.id,ico('trash',16)+'Supprimer cet appareil','danger'):''),'',d?'Enregistrer':'Ajouter');
- const redraw=()=>{
+ // Un nouvel appareil peut rejoindre une rangée choisie. Ensuite, il se déplace depuis le tableau.
+ const size=()=>f.elements.hc?.checked?[2,4]:[1,1];
+ const rowHint=lost=>{
+ const to=f.elements.row.value,[n,w]=size(),m=model;
+ const grow=to==='new'||!to&&!m.rows.some(r=>!refusal(r,n,w))?1:0;
+ const low=(to||m.manual)&&m.used+w+2*grow>Math.floor((m.rows.length+grow)*project.width*0.8);
+ $('#rowhint').innerHTML=(lost?'La rangée '+lost+' n’a pas la place pour cet appareil. ':'')+(to?(m.manual?'':'La répartition deviendra manuelle et les autres circuits resteront dans leur rangée.'):m.manual?(grow?'Aucune rangée n’a la place, VoltPlan en ajoutera une.':'VoltPlan prend la rangée la mieux adaptée.'):'VoltPlan recalcule la répartition de tout le tableau.')+
+ (low?' <b class="warntext">Avec cet appareil, la réserve sera sous 20 %.</b>':'');
+ };
+ const rowField=()=>{
+ if(d||!model.rows.length)return;
+ const [n,w]=size(),was=f.elements.row?.value||'';
+ const line=(v,t,off)=>`<option value="${v}" ${off?'disabled':v===was?'selected':''}>${t}</option>`;
+ $('#rowopt').innerHTML=field('Rangée du tableau',`<select name="row" id="row">${line('','Au choix de VoltPlan')}${model.rows.map(r=>{const why=refusal(r,n,w);return line(''+r.no,'Rangée '+r.no+' · '+(why?why.split(',')[0]:r.items.length+' / 8 circuits · '+qty(project.width-r.used,'module libre','modules libres')),why)}).join('')}${line('new','Nouvelle rangée',model.rows.length>=maxRows)}</select>`,'<span id="rowhint"></span>');
+ rowHint(f.elements.row.value===was?'':was);
+ };
+ f.onchange=ev=>{if(ev.target.name==='hc')rowField();else if(ev.target.name==='row')rowHint()};
+ const redraw=()=>{deviceFields();rowField()};
+ const deviceFields=()=>{
  const k=f.elements.appliance.value,meta=devices[k],old=k===d?.key?d:null;
  if(k==='free'){freeForm(old);return}
  $('#deviceopt').innerHTML=(heat(k)||k==='water'?field('Puissance nominale (W)',inp('watts',old?.w||'','type="number" min="1" max="4500" step="1" required placeholder="Ex. 1500"'),'Jusqu’à 4 500 W par appareil résistif dans cette simulation.'):'')+
@@ -1914,7 +1962,12 @@ function editDevice(uid){
    const key='a_'+r.id+'_'+obj.id;project.loads??={};
    if(data.dw==='')delete project.loads[key];else project.loads[key]={w:+data.dw,pf:project.loads[key]?.pf??1};
   }
-  if(!d)r.devices.push(obj);refresh(obj.id);
+  if(!d&&data.row){
+   syncLayout(project,model);
+   project.layout[data.row==='new'?project.layout.push([])-1:+data.row-1].push((heat(obj.key)?'h':'a')+'_'+r.id+'_'+obj.id);
+  }
+  if(!d)r.devices.push(obj);
+  refresh(obj.id,!d&&data.row?()=>{const c=current();return c.no+' ajouté dans la rangée '+c.row+'.'}:'');
  });
 }
 
@@ -1977,11 +2030,16 @@ function packOf(c){
  if(c.control)return [model.list.find(x=>x.key+'-hc'===c.key),c];
  return c.hc?[c,model.list.find(x=>x.key===c.key+'-hc')]:[c];
 }
+const widthOf=pack=>pack.reduce((n,x)=>n+(x.control?3:1),0);
+// Raison pour laquelle n circuits de w modules ne tiennent pas dans une rangée, vide s'ils tiennent.
+function refusal(r,n,w){
+ return r.items.length+n>8?'Différentiel complet, 8 circuits maximum':project.width-r.used<w?'Place insuffisante, '+qty(w,'module nécessaire','modules nécessaires'):'';
+}
 function moveDialog(){
- const c=current(),pack=packOf(c),w=pack.reduce((n,x)=>n+(x.control?3:1),0);
+ const c=current(),pack=packOf(c),w=widthOf(pack);
  const rows=model.rows.map(r=>{
   const here=r.no===c.row,free=project.width-r.used;
-  const why=here?'Rangée actuelle':r.items.length+pack.length>8?'Différentiel complet, 8 circuits maximum':free<w?'Place insuffisante, '+qty(w,'module nécessaire','modules nécessaires'):'';
+  const why=here?'Rangée actuelle':refusal(r,pack.length,w);
   return btn('moveto:'+r.no,`<span><b>Rangée ${r.no} · Type ${r.type}</b><small>${qty(r.items.length,'circuit')} sur 8 · ${qty(free,'module libre','modules libres')}${why?' · '+why:''}</small></span>`,'choicerow',why?'disabled':'');
  }).join('');
  dialog('Déplacer '+c.no+' · '+e(c.label),`<p class="muted">${e(place(c))}</p>
@@ -1990,20 +2048,120 @@ function moveDialog(){
  <div class="stack">${rows}${btn('moveto:new',ico('plus',17)+'Nouvelle rangée','addDevice',model.rows.length>=maxRows?'disabled':'')}</div>
  <p class="muted">${model.manual?'':'La répartition deviendra manuelle et les autres circuits resteront dans leur rangée. '}Les repères C suivent l’ordre des rangées et peuvent changer.</p>`);
 }
+function pickCircuit(no){
+ selected=model.list.find(c=>c.no===no).key;
+ document.querySelectorAll('.module[aria-pressed]').forEach(x=>{const on=x.dataset.a==='pick:'+no;x.classList.toggle('picked',on);x.setAttribute('aria-pressed',on)});
+ $('#detail').innerHTML=detail();
+ if(modal.open)$('#zoomdetail').innerHTML=detail();
+ else if($('#detail').getBoundingClientRect().top>innerHeight-65)$('#detail').scrollIntoView({block:'nearest',behavior:'smooth'});
+}
 function moveCircuit(to){
  const c=current(),pack=packOf(c),key=c.key,old=c.no;
  syncLayout(project,model);
  const layout=project.layout.map(r=>r.filter(k=>!pack.some(x=>x.key===k)));
  const row=to==='new'?layout.push([])-1:+to-1;
  layout[row].unshift(...pack.map(x=>x.key));project.layout=layout;selected=key;
+ const zoom=modal.open&&modal.className==='zoom',top=modal.scrollTop;
  modal.close();refresh();
+ if(zoom){zoomBoard();modal.scrollTop=top}
  const now=model.list.find(x=>x.key===key);
  toast((pack.length>1?'Circuits déplacés':'Circuit déplacé')+' vers la rangée '+now.row+'.'+(now.no!==old?' '+old+' devient '+now.no+'.':''));
 }
+// Glisser un disjoncteur vers une autre rangée. Au doigt, un appui long d'abord, pour laisser défiler la page.
+let drag=null,dropped=false;
+function dragStart(){
+ const c=model.list.find(c=>c.key===drag.key);if(!c){drag=null;return}
+ const zone=modal.open?modal:app,pack=packOf(c),w=widthOf(pack);
+ Object.assign(drag,{on:true,zone,refuse:{}});
+ for(const el of zone.querySelectorAll('.railrow')){
+  const no=+el.dataset.row,why=no===c.row?'Rangée actuelle':refusal(model.rows[no-1],pack.length,w);
+  drag.refuse[no]=why;el.classList.add(why?'dropno':'dropok');
+ }
+ drag.refuse.new=model.rows.length>=maxRows?'Limite de '+maxRows+' rangées atteinte':'';
+ for(const x of pack)zone.querySelectorAll('.module[data-a="pick:'+x.no+'"]').forEach(el=>el.classList.add('lifted'));
+ const g=drag.ghost=document.createElement('div');
+ g.className='dragcard';g.setAttribute('aria-hidden','true');
+ g.innerHTML=pack.map(marker).join('')+'<span><b>'+e(c.label)+'</b><small></small></span>';
+ (modal.open?modal:document.body).append(g);
+ document.body.classList.add('dragging');
+ dragMove();drag.frame=requestAnimationFrame(dragScroll);
+}
+function dragMove(){
+ const {x,y,ghost,zone,touch}=drag;
+ const el=document.elementFromPoint(x,y)?.closest('.railrow,[data-a="addrow"]');
+ const over=el&&zone.contains(el)?el:null;
+ drag.to=over?over.dataset.row||'new':null;
+ zone.querySelector('.dropover')?.classList.remove('dropover');
+ const why=drag.to&&drag.refuse[drag.to];
+ if(over&&!why)over.classList.add('dropover');
+ ghost.classList.toggle('refused',!!why);
+ ghost.querySelector('small').textContent=!over?'Choisir une rangée':why||(drag.to==='new'?'Vers une nouvelle rangée':'Vers la rangée '+drag.to);
+ const b=ghost.getBoundingClientRect();
+ ghost.style.left=Math.max(6,Math.min(innerWidth-b.width-6,touch?x-b.width/2:x+14))+'px';
+ ghost.style.top=Math.max(6,Math.min(innerHeight-b.height-6,touch?y-b.height-34:y+16))+'px';
+}
+// Faire défiler quand le pointeur approche du haut ou du bas.
+function dragScroll(now){
+ if(!drag?.on)return;
+ const box=modal.open?modal.getBoundingClientRect():{top:0,bottom:innerHeight};
+ const pace=Math.min(50,now-(drag.time||now))*.54;drag.time=now;
+ const step=drag.y<box.top+60?-pace:drag.y>box.bottom-60?pace:0;
+ if(step){(modal.open?modal:window).scrollBy({top:step,behavior:'instant'});dragMove()}
+ drag.frame=requestAnimationFrame(dragScroll);
+}
+function dragEnd(drop,held){
+ const g=drag;drag=null;
+ if(!g)return;
+ clearTimeout(g.timer);
+ if(!g.on)return;
+ cancelAnimationFrame(g.frame);g.ghost.remove();document.body.classList.remove('dragging');
+ for(const k of ['dropok','dropno','dropover','lifted'])document.querySelectorAll('.'+k).forEach(el=>el.classList.remove(k));
+ // Le clic qui suit le relâchement ne doit pas compter comme une sélection.
+ dropped=true;if(!held)setTimeout(()=>dropped=false,80);
+ if(!drop||!g.to)return;
+ const c=model.list.find(c=>c.key===g.key),why=g.refuse[g.to];
+ if(!c)return;
+ if(+g.to===c.row){
+  // Appui long ou léger tremblement, sans vrai déplacement : sélectionner comme un clic.
+  if(Math.hypot(g.x-g.x0,g.y-g.y0)<=10)pickCircuit(c.no);
+  return;
+ }
+ if(why){toast(why+'.');return}
+ selected=c.key;moveCircuit(g.to);
+ (modal.open?modal:app).querySelector('[data-a="pick:'+current().no+'"]')?.focus({preventScroll:true});
+}
+document.addEventListener('pointerdown',ev=>{
+ dropped=false;
+ if(drag){dragEnd();return}
+ const b=ev.target.closest('.module[data-a^="pick:"]');
+ if(!b||ev.button||!ev.isPrimary)return;
+ const c=model.list.find(c=>c.no===b.dataset.a.slice(5));if(!c)return;
+ drag={id:ev.pointerId,key:c.key,x0:ev.clientX,y0:ev.clientY,x:ev.clientX,y:ev.clientY,touch:ev.pointerType!=='mouse'};
+ if(drag.touch)drag.timer=setTimeout(dragStart,350);
+});
+document.addEventListener('pointermove',ev=>{
+ if(!drag||ev.pointerId!==drag.id)return;
+ if(!drag.touch&&!ev.buttons){dragEnd();return}
+ drag.x=ev.clientX;drag.y=ev.clientY;
+ if(drag.on){dragMove();return}
+ const far=Math.hypot(drag.x-drag.x0,drag.y-drag.y0);
+ if(drag.touch){if(far>10)dragEnd()}else if(far>6)dragStart();
+});
+document.addEventListener('pointerup',ev=>{
+ if(ev.pointerId===drag?.id){if(drag.on){drag.x=ev.clientX;drag.y=ev.clientY;dragMove()}dragEnd(true)}
+ else if(dropped)setTimeout(()=>dropped=false,80);
+});
+document.addEventListener('scroll',()=>{if(drag?.on)dragMove()},true);
+document.addEventListener('pointercancel',ev=>{if(ev.pointerId===drag?.id)dragEnd()});
+window.addEventListener('blur',()=>dragEnd());
+document.addEventListener('touchmove',ev=>{if(drag?.on&&ev.cancelable)ev.preventDefault()},{passive:false});
+document.addEventListener('contextmenu',ev=>{if(drag?.touch)ev.preventDefault()});
+document.addEventListener('keydown',ev=>{if(drag?.on&&ev.key==='Escape'){ev.preventDefault();dragEnd(false,true)}},true);
+document.addEventListener('click',ev=>{if(dropped){dropped=false;ev.preventDefault();ev.stopImmediatePropagation()}},true);
 function addRow(){
  if(model.rows.length>=maxRows){toast('Limite de '+maxRows+' rangées atteinte.');return}
  syncLayout(project,model);project.layout.push([]);
- refresh(null,'Rangée '+project.layout.length+' ajoutée. Sélectionner un circuit puis Déplacer pour la remplir.');
+ refresh(null,'Rangée '+project.layout.length+' ajoutée. Pour la remplir, y glisser un disjoncteur ou utiliser Déplacer.');
 }
 function removeRow(no){
  const r=model.rows[no-1];if(!r||!removable(r))return;
@@ -2049,7 +2207,7 @@ function guide(){
  <h3>Sections de départ et protections</h3><div class="guidetable">${[['Prises · 8 socles','1,5 mm²','16 A'],['Prises · 12 socles','2,5 mm²','20 A'],['Cuisine · 6 socles','2,5 mm²','20 A'],['Éclairage · 8 points','1,5 mm²','16 A'],['Volets filaires','1,5 mm²','16 A'],['Plaque monophasée','6 mm²','32 A'],['Four, lave-linge, lave-vaisselle, sèche-linge','2,5 mm²','20 A'],['Ballon classique','2,5 mm²','20 A'],['VMC standard ou commande tarifaire','1,5 mm²','2 A'],['Radiateur ≤ 3 500 W','1,5 mm²','16 A'],['Radiateur ≤ 4 500 W','2,5 mm²','20 A']].map(([a,b,c])=>`<div><span>${a}</span><b>${b}</b><b>${c}</b></div>`).join('')}</div>
  <p>Calibres maximaux usuels, hors cas particuliers. Un circuit libre part d’une section minimale usuelle selon son calibre, sans contrôle de l’appareil raccordé. L’appli propose 10 A pour la lumière par défaut et 16 A pour un congélateur dédié. Une prise double vaut deux socles. Spots et bandeaux comptent par tranche de 300 VA dans une pièce. Les volets sont répartis sur deux départs si possible, avec cinq moteurs par groupe par choix de simulation.</p>
  <h3>Répartition du tableau</h3><p>Deux interrupteurs différentiels 30 mA au moins, huit départs maximum par appareil et séparation des circuits de prises et d’éclairage entre plusieurs différentiels quand leur nombre le permet. Type A par défaut, type F sélectionnable par appareil. Protection contre les surcharges selon la règle de l’amont, en supposant une source unique et un disjoncteur de branchement de 30, 45 ou 60 A maximum.</p>
- <p>Pour choisir soi-même, sélectionner « Ajouter une rangée » sous le tableau, puis un circuit et « Déplacer ». Les autres circuits restent en place. Une rangée supplémentaire n’apparaît alors que si toutes sont pleines, et une rangée vide peut être retirée. « Répartir automatiquement » rétablit le calcul de VoltPlan.</p>
+ <p>Pour choisir soi-même, sélectionner « Ajouter une rangée » sous le tableau, puis glisser un disjoncteur vers la rangée voulue. Sur un écran tactile, appuyer longuement avant de glisser. Au clavier, sélectionner le circuit puis « Déplacer ». À l’ajout d’un appareil, « Rangée du tableau » permet de choisir sa place. Dans une rangée, l’ordre des disjoncteurs reste fixé par VoltPlan. Les autres circuits restent en place. Une rangée supplémentaire n’apparaît alors que si toutes sont pleines, et une rangée vide peut être retirée. « Répartir automatiquement » rétablit le calcul de VoltPlan. Une alerte s’affiche sous le tableau si la place libre passe sous 20 %.</p>
  <p>Une rangée par différentiel. En répartition automatique, l’estimation retient 20 % de réserve sur le coffret, deux modules par différentiel et par contacteur, un par disjoncteur. Recalculer avec les largeurs réelles et tous les auxiliaires. Les emplacements libres ne valident pas la puissance disponible.</p>
  <h3>Puissance et différentiels</h3><p>Le minimum calculé pour un logement complet est le plus grand des deux nombres suivants, 2 et le nombre de départs divisé par 8 arrondi au supérieur. Les contraintes du coffret peuvent augmenter ce nombre dans la simulation. La règle de l’amont est utilisée pour le choix entre 40 et 63 A. Le calcul comparatif par l’aval additionne 100 % des calibres des circuits de chauffage direct et d’eau chaude et 50 % des autres calibres modélisés. Les bornes de recharge sont hors périmètre.</p>
  <p>L’onglet Puissance simule un instant donné. La puissance en watts est la somme des charges cochées. Chaque puissance en VA est obtenue en divisant les watts absorbés par le facteur de puissance (FP) de la charge. La somme des VA constitue une estimation haute pour les valeurs saisies, hors pointes de démarrage. L’intensité équivalente est cette somme divisée par 230 V. Ne pas additionner les calibres pour estimer l’abonnement.</p>
@@ -2202,13 +2360,7 @@ document.addEventListener('click',ev=>{
  case 'device':return editDevice(v);
  case 'deldev':return confirmAction(deviceName(r.devices.find(d=>d.id===v)),()=>{r.devices=r.devices.filter(d=>d.id!==v);refresh()});
  case 'inc':case 'dec':changeCount(v,r[v]+(a==='inc'?1:-1));return;
- case 'pick':{
- selected=model.list.find(c=>c.no===v).key;const zoom=modal.open;
- document.querySelectorAll('.module[aria-pressed]').forEach(x=>{const on=x.dataset.a===b.dataset.a;x.classList.toggle('picked',on);x.setAttribute('aria-pressed',on)});
- $('#detail').innerHTML=detail();
- if(zoom)$('#zoomdetail').innerHTML=detail();
- else if($('#detail').getBoundingClientRect().top>innerHeight-65)$('#detail').scrollIntoView({block:'nearest',behavior:'smooth'});
- return}
+ case 'pick':return pickCircuit(v);
  case 'line':return editLine(v);
  case 'diff':return differential(v);
  case 'expand':return zoomBoard();
@@ -2232,7 +2384,7 @@ document.addEventListener('click',ev=>{
 });
 matchMedia('(max-width: 800px)').addEventListener('change',()=>{if(!phone()&&tab==='rooms')tab='board';render()});
 if(window.location?.hash==='#schema')tab='schema';
-persist();render();
+raiseToast();persist();render();
 
 
 function socketProfile(r){
