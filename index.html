@@ -182,7 +182,7 @@ footer button.link{margin-left:auto;flex-shrink:0;font-size:inherit}
 .search input{border:none;background:none;width:155px;height:40px;font-size:.94rem;outline:0}
 .search:focus-within{border-color:var(--blue)}
 input:not([type=checkbox],[type=radio],[type=search],[data-count]),select{background-color:white;border:1px solid #d4ddea;border-radius:9px;min-height:43px;padding:8px 12px;width:100%;font-size:1rem}
-select{appearance:none;padding-right:37px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2350637b' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-size:18px;background-position:calc(100% - 11px) center}
+select{-webkit-appearance:none;-moz-appearance:none;appearance:none;padding-right:37px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2350637b' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-size:18px;background-position:calc(100% - 11px) center}
 .tools select{width:auto;font-size:.94rem}
 .cRow{display:grid;grid-template-columns:minmax(0,2.35fr) repeat(5,minmax(0,1fr));gap:13px;width:100%;padding:14px 24px;align-items:center;border-bottom:1px solid #e8ecf3;text-align:left;font-size:.94rem;font-weight:400}
 .cRow:hover:not(.cols){background:#f7faff}
@@ -462,7 +462,7 @@ dialog::backdrop{background:#10203865;backdrop-filter:blur(3px)}
 .s-buttons,.s-tools,.s-caption,.s-attn,.s-follow{display:flex;gap:10px;align-items:center}
 .s-tools{background:#f7f9fd;border-block:1px solid var(--stroke);justify-content:space-between;padding:10px 22px;gap:12px}
 .s-tools label{min-width:0}
-.s-tools select{background:#fff;font-size:.9rem;font-weight:650;border:1px solid #d6deea;padding:7px 10px;border-radius:8px;color:var(--ink);height:37px;width:210px;max-width:100%}
+.s-tools select{background-color:#fff;font-size:.9rem;font-weight:650;border:1px solid #d6deea;padding:7px 34px 7px 10px;border-radius:8px;color:var(--ink);height:37px;width:210px;max-width:100%}
 .s-sr{position:absolute;height:1px;width:1px;overflow:hidden;clip-path:inset(50%)}
 .s-help{font-size:.875rem;flex:1;margin-left:10px;color:var(--muted)}
 .s-zoom{min-width:52px;color:#405372;font-size:.85rem;font-variant-numeric:tabular-nums}
@@ -470,7 +470,7 @@ dialog::backdrop{background:#10203865;backdrop-filter:blur(3px)}
 .s-tools .ib{background:white;border:1px solid var(--stroke)}
 .s-format{display:none}
 .s-stage{max-width:100%;overflow:auto;background-color:white;background-image:radial-gradient(#9fb8d944 .8px,transparent 1px);background-size:18px 18px;padding:18px 8px 8px;overscroll-behavior-inline:contain}
-.s-stage>svg{width:calc(max(100%,1080px) * var(--scale));height:auto;max-width:none;user-select:none;margin-inline:auto}
+.s-stage>svg{display:block;width:calc(100% * var(--scale));height:auto;max-width:none;user-select:none;margin-inline:auto}
 .s-hit{cursor:pointer;transition:fill .1s}
 .s-hit:hover,.s-hit:focus-visible{fill:#2266f70d;stroke:#80a8fd;stroke-width:1.55;outline:none}
 .s-caption,.s-attn{flex-wrap:wrap;gap:8px 20px;font-size:.82rem;line-height:1.5;color:#516985;padding:14px 22px;border-top:1px solid var(--stroke)}
@@ -504,12 +504,16 @@ dialog::backdrop{background:#10203865;backdrop-filter:blur(3px)}
  .s-tools{flex-wrap:wrap}
  .s-caption span:last-child{margin-left:0}
 }
+@media(max-width:1000px){
+ .s-stage>svg{width:calc(max(100%,1080px) * var(--scale))}
+ .s-stage.narrow>svg{width:calc(min(480px,100%) * var(--scale))}
+ .s-format{display:inline-flex;font-size:.82rem;padding-right:6px;gap:4px}
+}
 @media(max-width:700px){
  .s-stage.narrow>svg{width:calc(min(450px,100%) * var(--scale))}
  .s-stage.narrow{padding:10px 3px}
- .s-format{display:inline-flex;font-size:.82rem;padding-right:6px;gap:4px}
  .s-tools{padding:9px 12px;gap:6px;flex-wrap:wrap}
- .s-tools select{max-width:42vw;padding:5px;font-size:.83rem;width:160px}
+ .s-tools select{max-width:42vw;padding:5px 26px 5px 8px;background-position:calc(100% - 6px) center;font-size:.83rem;width:160px}
  .s-tools .ib{width:30px}
  .s-tools .s-buttons{gap:2px}
  .s-head{padding:14px}
@@ -647,7 +651,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <dialog id="modal"></dialog>
 <section id="paper"></section>
 <div id="toast" role="status" aria-live="polite"></div>
-<noscript>Active JavaScript pour ouvrir VoltPlan.</noscript>
+<noscript>Activer JavaScript pour ouvrir VoltPlan.</noscript>
 <script>
 'use strict';
 const kinds = {living:'Séjour',kitchen:'Cuisine',bed:'Chambre',bath:'Salle de bains',wash:'Buanderie',desk:'Bureau',garage:'Garage',other:'Autre pièce'};
@@ -771,7 +775,7 @@ function plan(p){
     if(!r.l)warnings.push(r.name+' — aucun point lumineux saisi. Vérifier les besoins d’éclairage.');
     for(const d of r.devices){
       if(d.key==='free'){
-        base('a',[{r,count:1}],1,null,d.a,d.s,d.name,'Circuit libre, avec le calibre et la section que tu as choisis. Faire vérifier la charge, la pose, la protection différentielle et la notice.',d.light?'bulb':'plug',d.id,{w:0,f:d.f,device:'free',light:d.light,limit:d.light?3:5});
+        base('a',[{r,count:1}],1,null,d.a,d.s,d.name,'Circuit libre, avec un calibre et une section choisis librement. Faire vérifier la charge, la pose, la protection différentielle et la notice.',d.light?'bulb':'plug',d.id,{w:0,f:d.f,device:'free',light:d.light,limit:d.light?3:5});
         if(/recharge|irve|wallbox|v[ée]hicule|\bborne\b/i.test(d.name))warnings.push(d.name+' — la recharge d’un véhicule demande une étude et une protection différentielle dédiées, que VoltPlan ne prévoit pas.');
         continue;
       }
@@ -973,12 +977,12 @@ function tierText(x){
  return x.tier?x.tier+' kVA':'Plus de 12 kVA';
 }
 function powerPane(){
- if(!model.count)return `<section class="card sheet"><div class="cardhead"><h2>Puissance et protections</h2></div><div class="empty">${ico('bolt',34)}<p>Ajoute des équipements pour étudier la puissance et les différentiels.</p>${btn('tab:'+(phone()?'rooms':'board'),'Saisir les équipements','primary')}</div></section>`;
+ if(!model.count)return `<section class="card sheet"><div class="cardhead"><h2>Puissance et protections</h2></div><div class="empty">${ico('bolt',34)}<p>Ajouter des équipements pour étudier la puissance et les différentiels.</p>${btn('tab:'+(phone()?'rooms':'board'),'Saisir les équipements','primary')}</div></section>`;
  const x=powerBalance(project,model);
  const alerts=powerWarnings(x,project);
  const label=x.missing?'Sous-total connu':x.contract?'Contrat de '+x.contract+' kVA':'Puissance apparente';
  const msg=x.missing?qty(x.missing,'circuit')+' en service sans puissance renseignée. Les totaux sont partiels.':
- x.examples?qty(x.examples,'valeur')+' d’exemple dans le scénario. Remplace les hypothèses par les puissances réelles.':
+ x.examples?qty(x.examples,'valeur')+' d’exemple dans le scénario. Remplacer les hypothèses par les puissances réelles.':
  'Estimation des charges cochées. Vérifier la pointe mesurée au compteur et les appels de courant.';
  return `<div class="powerLayout">
  <section class="card bilan"><div class="cardhead"><h2>Puissance simultanée</h2>${x.custom?'<span class="badge">Personnalisé</span>':''}</div>
@@ -997,10 +1001,10 @@ function powerPane(){
  <div class="diffqty"><div class="shieldtile">${ico('shield',31)}</div><div><strong>${qty(model.rows.length,'différentiel','différentiels')} de 30 mA</strong><span>${model.count} départs · 8 maximum par appareil</span></div></div>
  <p class="countRule">Avec deux différentiels au minimum et huit circuits au maximum par appareil, ${qty(model.count,'départ')} ${model.count===1?'nécessite':'nécessitent'} au moins <b>${qty(x.min,'différentiel','différentiels')}</b>. ${x.min<model.rows.length?'Le coffret simulé ajoute des rangées pour la place et la réserve.':'VoltPlan prévoit un différentiel par rangée.'}</p>
  <div class="diffrows">${x.rows.map(r=>btn('diff:'+r.no,`<span class="idTag">ID ${r.no}</span><span class="diffDesc"><strong>Type ${r.type} · ${r.a} A</strong><small>${qty(r.items.length,'circuit')} sur 8 · ${num(r.aval)} A en aval¹</small></span><span class="diffAmps">${subtotal(r,r.amps)} A<small>${r.missing?'partiel':'simulés'}</small></span>`,'diffline')).join('')}</div>
- <div class="footpower"><b>Calibre retenu par la règle de l’amont</b><br>Le calcul suppose un disjoncteur de branchement de ${project.agcp} A maximum. Vérifie la valeur sur l’appareil. Le scénario de consommation ne change pas les protections.</div>
- <p class="footpower">¹ Somme pondérée des calibres des disjoncteurs, donnée pour comparer les méthodes. Touche une rangée pour voir le calcul.</p></section>
+ <div class="footpower"><b>Calibre retenu par la règle de l’amont</b><br>Le calcul suppose un disjoncteur de branchement de ${project.agcp} A maximum. Vérifier la valeur sur l’appareil. Le scénario de consommation ne change pas les protections.</div>
+ <p class="footpower">¹ Somme pondérée des calibres des disjoncteurs, donnée pour comparer les méthodes. Sélectionner une rangée pour voir le calcul.</p></section>
  <section class="card loadtable"><div class="cardhead"><h2>Appareils en service</h2><strong>${x.missingAll===x.lines.length?'À renseigner':num(x.total)+' W'} <small>${x.missingAll===x.lines.length?'':x.missingAll?'connus':'au total'}</small></strong></div>
- <p class="loadhint">Coche les usages simultanés. Touche une puissance pour la modifier. Pour les prises, indique le total des appareils branchés sur le circuit.</p>
+ <p class="loadhint">Cocher les usages simultanés. Sélectionner une puissance pour la modifier. Pour les prises, indiquer le total des appareils branchés sur le circuit.</p>
  <div class="loadline loadhead"><span>Circuit</span><span>Hypothèse</span><span>Puissance</span><span>Intensité</span></div>
  ${x.lines.map(l=>`<div class="loadline ${l.on?'enabled':'disabledload'}">
  <label><input type="checkbox" data-use="${l.c.no}" ${l.on?'checked':''} aria-label="${e(l.c.no+' · '+l.c.label+' · '+l.c.loc)}">${marker(l.c)}<span class="lname"><b>${e(l.c.label)}</b><small>${e(l.c.loc)}</small></span></label>
@@ -1021,13 +1025,13 @@ function editWatts(no){
    if(d){editDevice(d.id);return}
  }
  const f=dialog(c.no+' · '+e(c.label),`<p class="muted">${e(c.loc)} · ${c.a} A · ${sec(c.s)}</p>
- ${field('Puissance active absorbée (W)',inp('watts',line.w??'','type="number" min="0" max="50000" step="1" required'),c.kind==='p'?'Additionne les appareils susceptibles de fonctionner ensemble sur ce circuit. Les prises vides ne consomment rien.':'Indique la puissance absorbée pour le circuit complet.')}
- ${field('Facteur de puissance',inp('pf',line.pf,'type="number" min="0.01" max="1" step="0.01" required'),'Entre 0,01 et 1. Utilise la notice ou une mesure. La valeur préremplie est indicative.')}
+ ${field('Puissance active absorbée (W)',inp('watts',line.w??'','type="number" min="0" max="50000" step="1" required'),c.kind==='p'?'Additionner les appareils susceptibles de fonctionner ensemble sur ce circuit. Les prises vides ne consomment rien.':'Indiquer la puissance absorbée pour le circuit complet.')}
+ ${field('Facteur de puissance',inp('pf',line.pf,'type="number" min="0.01" max="1" step="0.01" required'),'Entre 0,01 et 1. Utiliser la notice ou une mesure. La valeur préremplie est indicative.')}
  <div id="previewW" class="note"></div>
  ${project.loads?.[c.key]?btn('clearwatts:'+no,'Retirer la valeur saisie','danger'):''}`,'','Enregistrer');
  function preview(){
    const w=+f.elements.watts.value,pf=+f.elements.pf.value,va=w/pf;
-   $('#previewW').textContent=f.checkValidity()?num(va)+' VA · '+num(va/230)+' A à 230 V'+(va/230>c.a?' · Calibre dépassé, charges à revoir.':''):'Complète les deux valeurs pour estimer le courant.';
+   $('#previewW').textContent=f.checkValidity()?num(va)+' VA · '+num(va/230)+' A à 230 V'+(va/230>c.a?' · Calibre dépassé, charges à revoir.':''):'Compléter les deux valeurs pour estimer le courant.';
  }
  preview();f.oninput=preview;
  saveForm(f,d=>{project.loads??={};project.loads[c.key]={w:+d.watts,pf:+d.pf}});
@@ -1381,13 +1385,13 @@ function diagramSvgFile(){
  return svgDiagram(g).replace('round">','round"><rect width="100%" height="100%" fill="white"/>');
 }
 function schemaPane(){
- if(!model.count)return `<section class="card s-empty">${ico('diagram',44)}<h2>Schéma unifilaire</h2><p>Ajoute des prises, des points lumineux ou des appareils à une pièce. Les départs apparaîtront ici.</p>${btn('tab:'+(phone()?'rooms':'board'),'Configurer les pièces','primary')}</section>`;
+ if(!model.count)return `<section class="card s-empty">${ico('diagram',44)}<h2>Schéma unifilaire</h2><p>Ajouter des prises, des points lumineux ou des appareils à une pièce. Les départs apparaîtront ici.</p>${btn('tab:'+(phone()?'rooms':'board'),'Configurer les pièces','primary')}</section>`;
  const d=diagramData(project,model);
  const a=[...d.lines.values()],warnings=a.filter(c=>c.errors.length);
  const v=diagramView;
  if(v.row>model.rows.length)v.row=0;
  const rows=v.row?[model.rows[v.row-1]]:model.rows;
- const narrow=window.matchMedia('(max-width: 700px)').matches&&!v.wide;
+ const narrow=window.matchMedia('(max-width: 1000px)').matches&&!v.wide;
  const drawing=narrow?phoneSchema(d,rows):fullSchema(d,rows);
  const list=[['0','Tout le tableau'],...model.rows.map(r=>[r.no,'ID '+r.no+' · Type '+r.type+' · '+r.a+' A'])];
  const missing=a.filter(c=>!c.u.n||!c.m||c.recheck||!c.u.curve||c.missing||c.sample);
@@ -1396,14 +1400,14 @@ function schemaPane(){
  <div class="cardhead s-head"><div><h2>Schéma unifilaire</h2><p>Tableau principal · ${qty(model.count,'circuit')} · ${qty(model.rows.length,'différentiel','différentiels')}</p></div>
  <div class="s-buttons">${btn('s-svg','SVG','secondary','title="Télécharger tout le schéma en dessin vectoriel"')+btn('s-pdf',ico('download',17)+'PDF <span>complet</span>','primary','title="Télécharger toutes les rangées en PDF"')}</div></div>
  <div class="s-tools"><label><span class="s-sr">Rangée affichée</span>${select('s-row',list,v.row)}</label>
- <span class="s-help">Touche un départ pour le compléter. <b>?</b> à préciser · <b>*</b> puissance fictive</span>
+ <span class="s-help">Sélectionner un départ pour le compléter. <b>?</b> à préciser · <b>*</b> puissance fictive</span>
  <div class="s-buttons">${btn('s-format',ico('diagram',17)+(narrow?'Large':'Vertical'),'link s-format')+ib('s-minus','minus','Réduire le schéma')+btn('s-reset',Math.round(v.zoom*100)+' %','s-zoom','title="Réinitialiser le zoom"')+ib('s-plus','plus','Agrandir le schéma')}</div></div>
  ${warnings.length?`<div class="s-attn">${ico('warn',18)}<span>À revoir · ${warnings.map(c=>btn('branch:'+c.no,c.no+' '+c.errors.join(' et ').toLowerCase(),'link')).join(' · ')}</span></div>`:''}
  <div class="s-stage${narrow?' narrow':''}" style="--scale:${v.zoom}">${svgDiagram(drawing,true)}</div>
  <div class="s-caption"><strong>Avant-projet</strong><span>DB = disjoncteur de branchement · ID = interrupteur différentiel · C01… = disjoncteur 1P+N simulé · K = contacteur</span>
  <span><b>?</b> à préciser &nbsp; <b>*</b> puissance fictive</span></div>
  </section>
- <div class="card s-follow"><div><h2>${missing.length?qty(missing.length,'départ')+' à compléter':'Relevé des départs'}</h2><p>${msg||'Vérifie les données du relevé avec le matériel prévu.'}</p></div>
+ <div class="card s-follow"><div><h2>${missing.length?qty(missing.length,'départ')+' à compléter':'Relevé des départs'}</h2><p>${msg||'Vérifier les données du relevé avec le matériel prévu.'}</p></div>
  <div class="s-buttons">${btn('incoming',ico('bolt',17)+'Arrivée','secondary')+btn('s-check',ico('list',17)+'Repérage','secondary')}</div></div>
  <div class="s-bottom">Les sorties indiquent le nombre de conducteurs au départ × la section de cuivre, la longueur aller et la puissance prévue indépendamment du scénario actif. Le PDF et le SVG incluent toutes les rangées. ${btn('guide','Lire les limites','link')}</div>`;
 }
@@ -1412,14 +1416,14 @@ function schemaIncoming(){
  const f=dialog('Arrivée du tableau',`<p class="muted">Disjoncteur de branchement commun · ${project.agcp} A maximum. ${btn('settings','Modifier le maximum','link')}</p>
  <div class="duo">${field('Réglage relevé (A)',inp('amps',b.amps||'',`type="number" step="1" min="1" max="${project.agcp}" placeholder="Inconnu"`))}
  ${field('Sensibilité (mA)',inp('ma',b.ma||'','type="number" step="1" min="1" max="3000" placeholder="Inconnue"'))}</div>
- ${field('Liaison amont et type de DB',inp('feed',b.feed||'','maxlength="72" placeholder="Désignation, conducteurs, section, liaison…"'),'Recopie les caractéristiques confirmées sur les documents de l’installation. Laisse les valeurs inconnues vides.')}
+ ${field('Liaison amont et type de DB',inp('feed',b.feed||'','maxlength="72" placeholder="Désignation, conducteurs, section, liaison…"'),'Recopier les caractéristiques confirmées sur les documents de l’installation. Laisser les valeurs inconnues vides.')}
  <p class="muted">Ces mentions complètent le dessin. Elles ne dimensionnent pas la liaison ni les protections. Les calculs des différentiels utilisent le maximum du projet.</p>`,'','Enregistrer');
  saveForm(f,d=>{project.incoming={amps:+d.amps,ma:+d.ma,feed:d.feed.trim()}});
 }
 function schemaCheck(){
  const data=diagramData(project,model);
  const all=[...data.lines.values()];
- dialog('Repérage des départs',`<p class="muted">Choisis le circuit à compléter. Chaque modification est reprise dans le dessin et les exports.</p>
+ dialog('Repérage des départs',`<p class="muted">Choisir le circuit à compléter. Chaque modification est reprise dans le dessin et les exports.</p>
  <div class="s-list">${all.map(c=>btn('branch:'+c.no,marker(c)+`<span>${e(c.usage+' · '+c.where)}<small>${e([c.wire,c.length,c.kva,'Courbe '+(c.u.curve||'?')].join(' · '))}</small></span>`+ico('pencil',17),'s-item')).join('')}</div>`);
 }
 function schemaBranch(no){
@@ -1428,7 +1432,7 @@ function schemaBranch(no){
  ${c.errors.length?'<div class="s-attn">'+e(c.errors.join(' · '))+' · Revoir le circuit avant tout achat.</div>':''}
  <div class="duo">${field('Nb de conducteurs',inp('n',c.u.n||'','type="number" step="1" inputmode="numeric" min="1" max="99" placeholder="Inconnu"'))}
  ${field('Courbe du disjoncteur',select('curve',[['','À préciser'],...['B','C','D','K','Z'].map(k=>[k,k])],c.u.curve||''))}</div>
- <small class="s-muted">Relevé au départ, conducteur de protection (PE) compris s’il est présent. Vérifie les retours, pilotes et variations de section. Ces renseignements ne modifient pas le calcul.</small>
+ <small class="s-muted">Relevé au départ, conducteur de protection (PE) compris s’il est présent. Vérifier les retours, pilotes et variations de section. Ces renseignements ne modifient pas le calcul.</small>
  ${field('Commande ou précision sur la ligne',inp('note',c.u.note||'','maxlength="54" placeholder="Ex. va-et-vient du couloir"'),'Cette note figure dans le repérage du PDF.')}
  ${c.ref?'<p class="muted">'+(c.hc?'Contact de puissance ':'Bobine de commande ')+c.ref+' · Chauffe-eau heures creuses</p>':''}
  <div class="stack s-short">${btn('line:'+no,ico('ruler',17)+'Longueur et section · '+c.length+' / '+sec(c.s),'secondary full')+btn('watts:'+no,ico('bolt',17)+'Puissance · '+c.kva,'secondary full')}</div>
@@ -1486,7 +1490,7 @@ document.addEventListener('keydown',ev=>{
 document.addEventListener('change',ev=>{
  if(ev.target.id==='s-row'){diagramView.row=+ev.target.value;$('.s-stage').scrollLeft=0;render()}
 });
-window.matchMedia('(max-width: 700px)').addEventListener('change',()=>{if(tab==='schema')render()});
+window.matchMedia('(max-width: 1000px)').addEventListener('change',()=>{if(tab==='schema')render()});
 
 </script>
 <script>
@@ -1630,11 +1634,11 @@ function render(){
  <main class="wrap">
  <div class="intro"><div class="project"><div class="line"><h1>${btn('projects',e(p.name)+ico('down',21),'projectname','aria-label="Choisir ou créer un projet"')}</h1>${p.demo?'<span class="badge">Exemple</span>':''}</div>
  <div class="sub">${ico('bolt',16)}230 V monophasé <i></i> Cuivre <i></i> ${btn('guide','NF C 15-100','textbtn')}</div></div>
- <div class="line controls"><span class="saved">${ico(local?'cloud':'warn',19)}${local?'Enregistré localement':'Exporte ton projet en JSON'}</span>${btn('settings',ico('settings',18)+'<span>Paramètres</span>','secondary','aria-label="Paramètres du projet"')}</div>
+ <div class="line controls"><span class="saved">${ico(local?'cloud':'warn',19)}${local?'Enregistré localement':'Non enregistré · exporter en JSON'}</span>${btn('settings',ico('settings',18)+'<span>Paramètres</span>','secondary','aria-label="Paramètres du projet"')}</div>
  </div>
  ${rescues.length?`<div class="note rescue">${ico('warn',19)}<span><b>Une sauvegarde de ce navigateur était illisible, en tout ou en partie.</b> Les projets lisibles sont affichés et l’original est gardé de côté. ${btn('rescue','Télécharger la copie','link')} ${btn('norescue','Supprimer la copie','link')}</span></div>`:''}
  ${tab==='board'||tab==='rooms'?`<div class="workspace view-${tab}">${roomsPane()}<div class="right">${board()}<div id="detail">${detail()}</div>${review()}</div></div>`:tab==='circuits'?circuitsPane():tab==='schema'?schemaPane():tab==='power'?powerPane():partsPane()}
- ${!local?'<div class="note">Enregistrement local indisponible. Garde une copie du projet avec Exporter puis Sauvegarde du projet · JSON.</div>':''}
+ ${!local?'<div class="note">Enregistrement local indisponible. Garder une copie du projet avec Exporter puis Sauvegarde du projet · JSON.</div>':''}
  <footer>${ico('shield',18)}<span>Simulation indicative pour un logement en France. Faire valider les sections, la pose et les protections par un électricien avant achat ou travaux.</span>${btn('guide','Méthode et sources','link')}</footer></main>`;
  if(tab==='schema'&&$('.s-stage'))$('.s-stage').scrollLeft=oldScroll;
  if(tab==='circuits')filterList();
@@ -1655,7 +1659,7 @@ function roomsPane(){
  ${r.p<minSockets(r)?`<div class="tip warntext">${ico('info',16)} Minimum indicatif de ${minSockets(r)} prises.</div>`:''}
  ${phone()?btn('roomView',ico('panel',18)+'Voir le tableau','primary full'):''}
  </div>`:''}</section>`
- }).join('')||empty('Ajoute une première pièce pour commencer.')}</div></aside>`;
+ }).join('')||empty('Ajouter une première pièce pour commencer.')}</div></aside>`;
 }
 const empty=s=>`<div class="empty">${ico('home',38)}<p>${s}</p>${btn('room',ico('plus',18)+'Ajouter une pièce','primary')}</div>`;
 function board(wide=false){
@@ -1664,7 +1668,7 @@ function board(wide=false){
  ${m.count?`<div class="rails">${m.rows.map(r=>rail(r)).join('')}</div>
  <div class="legend">${Object.keys(cats).filter(k=>m.list.some(c=>c.kind===k)).map(k=>`<span class="${k}"><i></i>${cats[k][0]}</span>`).join('')}<span class="emptyLegend"><i></i>Libre</span></div>
  <div class="summary"><span>${ico('list',19)}<b>${m.count}</b> ${m.count===1?'circuit':'circuits'}</span><button type="button" class="summaryPower" data-a="tab:power" title="Voir le calcul des différentiels et de la puissance">${ico('shield',19)}<b>${m.rows.length}</b> différentiels</button><span><span class="bar"><i style="width:${m.used/m.cap*100}%"></i></span><b>${m.free}</b> modules libres</span></div>
- <div class="sheetnote reserve">${ico('info',18)}<span>${m.extra?'Encore '+qty(m.extra,'départ simple possible','départs simples possibles')+' sans ajouter de rangée.':'<b>Aucun départ de plus sans nouvelle rangée.</b>'} ${m.extra<m.free?(8*m.rows.length===m.count?'Les différentiels sont à 8 circuits sur 8. ':'')+'Les modules libres servent de réserve. ':''}Le parafoudre et les auxiliaires ne sont pas comptés.</span></div>`:(project.rooms.length?'<div class="empty">'+ico('panel',40)+'<p>Renseigne les prises, les points lumineux ou les appareils pour afficher les circuits.</p>'+(phone()?btn('tab:rooms','Saisir les équipements','primary'):'')+'</div>':empty('Les circuits apparaîtront ici au fil de ta saisie.'))}
+ <div class="sheetnote reserve">${ico('info',18)}<span>${m.extra?'Encore '+qty(m.extra,'départ simple possible','départs simples possibles')+' sans ajouter de rangée.':'<b>Aucun départ de plus sans nouvelle rangée.</b>'} ${m.extra<m.free?(8*m.rows.length===m.count?'Les différentiels sont à 8 circuits sur 8. ':'')+'Les modules libres servent de réserve. ':''}Le parafoudre et les auxiliaires ne sont pas comptés.</span></div>`:(project.rooms.length?'<div class="empty">'+ico('panel',40)+'<p>Renseigner les prises, les points lumineux ou les appareils pour afficher les circuits.</p>'+(phone()?btn('tab:rooms','Saisir les équipements','primary'):'')+'</div>':empty('Les circuits apparaîtront ici au fil de la saisie.'))}
  </section>`;
 }
 function rail(r){
@@ -1701,7 +1705,7 @@ function circuitsPane(){
  <div class="cRow cols"><span>Circuit et pièces</span><span>Usage</span><span>Disjoncteur</span><span>Cuivre</span><span>Longueur</span><span>Chute totale</span></div>
  ${model.rows.map(r=>`<div class="cGroup"><div class="groupname">${ico('shield',17)} Rangée ${r.no} · Interrupteur différentiel ${r.type} · ${r.a} A · 30 mA</div>${r.items.map(c=>circuitRowsFor(c)).join('')}</div>`).join('')}
  <p id="noresult" hidden>Aucun circuit trouvé. ${btn('resetfilter','Tout afficher','link')}</p>
- ${!model.count?empty('Aucun circuit pour le moment.'):`<div class="sheetnote">${ico('info',18)}Cliquer sur un circuit pour préciser son trajet ou simuler une autre section. La chute totale inclut ${num(project.up)} % en amont et une charge en bout de ligne au calibre du disjoncteur.</div>`}</section>${review()}`;
+ ${!model.count?empty('Aucun circuit pour le moment.'):`<div class="sheetnote">${ico('info',18)}Sélectionner un circuit pour préciser son trajet ou simuler une autre section. La chute totale inclut ${num(project.up)} % en amont et une charge en bout de ligne au calibre du disjoncteur.</div>`}</section>${review()}`;
 }
 const normalize=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 function filterList(){
@@ -1744,7 +1748,7 @@ function itemList(items){
 function partsPane(){
  const m=model;
  return `<div class="partgrid"><div><section class="card sheet"><div class="cardhead"><h2>Matériel du tableau</h2>${btn('csv',ico('download',17)+'CSV','link')}</div>
- ${m.count?itemList(materials()):empty('Ajoute des équipements pour établir la liste.')}
+ ${m.count?itemList(materials()):empty('Ajouter des équipements pour établir la liste.')}
  ${m.count?`<div class="sheetnote">${ico('info',18)}Liste indicative à faire valider avant achat. Prévoir aussi borniers, peignes compatibles, obturateurs et repérage. Le parafoudre, la coupure générale, les auxiliaires et les accessoires de raccordement nécessitent une étude séparée.</div>`:''}</section>
  <section class="card sheet"><div class="cardhead"><h2>Sections par circuit</h2></div>${itemList(wires())}<div class="sheetnote">Les distances au point le plus éloigné ne donnent pas le métrage à acheter. Mesurer chaque trajet, les dérivations et les retours de commande.</div></section></div>
  <div><section class="card sheet"><div class="cardhead"><h2>Dans les pièces</h2></div>${itemList([['socket','Prises','Socles non spécialisés',m.total('p')],['bulb','Points lumineux','Hors commandes',m.total('l')],['blinds','Volets roulants','Motorisations filaires',m.total('v')],['plug','Appareils','Départs spécialisés',m.all.length]])}</section>
@@ -1776,7 +1780,7 @@ function refresh(k=null){
  const check=model.list.filter(c=>c.recheck&&before.get(c.key)?.at!==c.at);
  // Les données des circuits recomposés sont gardées de côté et reviennent avec la répartition d'origine.
  for(const store of [project.runs,project.loads,project.switches,project.diagram])if(store)for(const uid in store)if(!keys.has(uid)&&!recoverable(project,uid))delete store[uid];
- if(aside)toast('Circuits recomposés. Certaines saisies sont mises de côté et reviendront si tu rétablis la répartition.');
+ if(aside)toast('Circuits recomposés. Certaines saisies sont mises de côté et reviendront avec la répartition d’origine.');
  else if(check.length)toast('Saisies conservées. Longueur à revérifier sur '+check.map(c=>c.no).join(', ')+'.');
  persist();render();
 }
@@ -1790,7 +1794,7 @@ function editRoom(rid){
  (r?btn('delroom:'+r.id,ico('trash',17)+'Supprimer la pièce','danger'):''),'',r?'Enregistrer':'Ajouter');
  f.onchange=ev=>{if(ev.target.name==='type')f.elements.name.value=uniqueRoom(f.elements.type.value)};
  saveForm(f,d=>{
-  const name=d.name.trim();if(!name){toast('Indique un nom de pièce.');return false}
+  const name=d.name.trim();if(!name){toast('Indiquer un nom de pièce.');return false}
   const obj=r||room(d.type);
   Object.assign(obj,{name,type:d.type,area:+d.area});if(!r)project.rooms.push(obj);
   opened=obj.id;
@@ -1891,7 +1895,7 @@ function editLine(no){
  const show=()=>{
   const length=+f.elements.m.value,s=+f.elements.s.value;
   const est=drop(length,c.a,s,project.up),alert=est>c.limit;
-  $('#result').innerHTML=length>0&&f.elements.m.validity.valid?`<div class="dropcalc ${alert?'over':''}"><span>Chute de tension totale estimée</span><strong>${num(est)} % / ${c.limit} %</strong><small>${num(est-project.up)} % sur la ligne + ${upText()}</small><progress value="${Math.min(est,c.limit)}" max="${c.limit}"></progress><p>${alert?'Seuil dépassé dans cette simulation. '+(project.upKnown?'':'Commence par préciser l’amont dans les paramètres. ')+'Revoir la section, le trajet et l’amont avec un électricien.':'Estimation sous le seuil ou à sa limite. Les autres critères de dimensionnement restent à contrôler.'}</p></div>`:'<div class="note">La longueur est nécessaire pour estimer la chute de tension.</div>';
+  $('#result').innerHTML=length>0&&f.elements.m.validity.valid?`<div class="dropcalc ${alert?'over':''}"><span>Chute de tension totale estimée</span><strong>${num(est)} % / ${c.limit} %</strong><small>${num(est-project.up)} % sur la ligne + ${upText()}</small><progress value="${Math.min(est,c.limit)}" max="${c.limit}"></progress><p>${alert?'Seuil dépassé dans cette simulation. '+(project.upKnown?'':'Commencer par préciser l’amont dans les paramètres. ')+'Revoir la section, le trajet et l’amont avec un électricien.':'Estimation sous le seuil ou à sa limite. Les autres critères de dimensionnement restent à contrôler.'}</p></div>`:'<div class="note">La longueur est nécessaire pour estimer la chute de tension.</div>';
  };
  f.oninput=show;show();
  saveForm(f,d=>{project.runs[c.key]={m:+d.m,s:+d.s===c.s0?0:+d.s,at:c.at};selected=c.key;});
@@ -1904,7 +1908,7 @@ function differential(no){
  ${r.items.map(c=>btn('line:'+c.no,marker(c)+'<span>'+e(c.label)+' · '+e(c.loc)+'</span>','rowlink')).join('')}`)
 }
 function projectList(){
- dialog('Mes projets',`<p class="muted">Les projets restent dans ce navigateur. Exporte une copie pour changer d’appareil ou conserver une sauvegarde.</p>
+ dialog('Mes projets',`<p class="muted">Les projets restent dans ce navigateur. Exporter une copie pour changer d’appareil ou conserver une sauvegarde.</p>
  ${state.projects.map(p=>`<div class="projectrow">${btn('switch:'+p.id,ico(p.id===project.id?'saved':'folder')+'<span>'+e(p.name)+(p.demo?' · Exemple':'')+'</span>','pickproject')+ib('duplicate:'+p.id,'copy','Dupliquer '+p.name)+ib('delproject:'+p.id,'trash','Supprimer '+p.name)}</div>`).join('')}
  <div class="stack">${btn('new',ico('plus',18)+'Nouveau projet vide','primary full')+btn('example','Créer un nouvel exemple','secondary full')+btn('import','Importer un projet JSON','secondary full')}</div>
  <input type="file" id="fileload" accept="application/json,.json" hidden>`);
@@ -1912,9 +1916,9 @@ function projectList(){
 }
 function newProject(copy){
  const f=dialog(copy?'Dupliquer le projet':'Nouveau projet',field('Nom du projet',inp('name',copy?(copy.name+' (copie)').slice(0,40):'','autofocus placeholder="Ex. Maison principale" required maxlength="40" pattern=".*\\S.*"'))+
- '<p class="muted">Logement français, monophasé 230 V, sans production locale. Vérifie le calibre de branchement dans les paramètres.</p>','',copy?'Dupliquer':'Créer');
+ '<p class="muted">Logement français, monophasé 230 V, sans production locale. Vérifier le calibre de branchement dans les paramètres.</p>','',copy?'Dupliquer':'Créer');
  saveForm(f,x=>{
-  if(!x.name.trim()){toast('Indique un nom de projet.');return false}
+  if(!x.name.trim()){toast('Indiquer un nom de projet.');return false}
   const p=copy?structuredClone(copy):defaults();p.name=x.name.trim();p.demo=false;p.id=id();
   state.projects.push(p);setProject(p);if(!copy&&phone())tab='rooms'
  });
@@ -1925,20 +1929,20 @@ function confirmAction(name,run){
 }
 function guide(){
  dialog('Guide de dimensionnement',`<div class="note">${ico('shield',23)}<span>Avant-projet indicatif pour un logement français en 230 V monophasé, conducteurs en cuivre. Ce calcul ne certifie pas la conformité. Faire valider le projet avant achat ou intervention.</span></div>
- <h3>Commencer</h3><p>Ouvre le menu du projet pour partir de zéro ou dupliquer l’exemple. Dans chaque pièce, compte les socles, les points lumineux et les volets filaires. Saisis séparément les appareils spécialisés. Ne compte pas leur prise une deuxième fois. Pour un portail, un abri ou un appareil absent de la liste, choisis « Autre circuit » et indique toi-même le nom, le calibre et la section.</p><p>Sous le compteur de prises, touche la section pour comparer les deux options hors cuisine. Touche un disjoncteur pour lire ses caractéristiques. Dans Circuits, complète le trajet de chaque ligne. Les leviers servent uniquement à sélectionner les circuits.</p>
+ <h3>Commencer</h3><p>Ouvrir le menu du projet pour partir de zéro ou dupliquer l’exemple. Dans chaque pièce, compter les socles, les points lumineux et les volets filaires. Saisir séparément les appareils spécialisés. Ne pas compter leur prise une deuxième fois. Pour un portail, un abri ou un appareil absent de la liste, choisir « Autre circuit » et indiquer le nom, le calibre et la section.</p><p>Sous le compteur de prises, sélectionner la section pour comparer les deux options hors cuisine. Sélectionner un disjoncteur pour lire ses caractéristiques. Dans Circuits, compléter le trajet de chaque ligne. Les leviers servent uniquement à sélectionner les circuits.</p>
  <h3>Sections de départ et protections</h3><div class="guidetable">${[['Prises · 8 socles','1,5 mm²','16 A'],['Prises · 12 socles','2,5 mm²','20 A'],['Cuisine · 6 socles','2,5 mm²','20 A'],['Éclairage · 8 points','1,5 mm²','16 A'],['Volets filaires','1,5 mm²','16 A'],['Plaque monophasée','6 mm²','32 A'],['Four, lave-linge, lave-vaisselle, sèche-linge','2,5 mm²','20 A'],['Ballon classique','2,5 mm²','20 A'],['VMC standard ou commande tarifaire','1,5 mm²','2 A'],['Radiateur ≤ 3 500 W','1,5 mm²','16 A'],['Radiateur ≤ 4 500 W','2,5 mm²','20 A']].map(([a,b,c])=>`<div><span>${a}</span><b>${b}</b><b>${c}</b></div>`).join('')}</div>
  <p>Calibres maximaux usuels, hors cas particuliers. Un circuit libre part d’une section minimale usuelle selon son calibre, sans contrôle de l’appareil raccordé. L’appli propose 10 A pour la lumière par défaut et 16 A pour un congélateur dédié. Une prise double vaut deux socles. Spots et bandeaux comptent par tranche de 300 VA dans une pièce. Les volets sont répartis sur deux départs si possible, avec cinq moteurs par groupe par choix de simulation.</p>
  <h3>Répartition du tableau</h3><p>Deux interrupteurs différentiels 30 mA au moins, huit départs maximum par appareil et séparation des circuits de prises et d’éclairage entre plusieurs différentiels quand leur nombre le permet. Type A par défaut, type F sélectionnable par appareil. Protection contre les surcharges selon la règle de l’amont, en supposant une source unique et un disjoncteur de branchement de 30, 45 ou 60 A maximum.</p>
  <p>Une rangée par différentiel. L’estimation retient 20 % de réserve sur le coffret, deux modules par différentiel et par contacteur, un par disjoncteur. Recalculer avec les largeurs réelles et tous les auxiliaires. Les emplacements libres ne valident pas la puissance disponible.</p>
  <h3>Puissance et différentiels</h3><p>Le minimum calculé pour un logement complet est le plus grand des deux nombres suivants, 2 et le nombre de départs divisé par 8 arrondi au supérieur. Les contraintes du coffret peuvent augmenter ce nombre dans la simulation. La règle de l’amont est utilisée pour le choix entre 40 et 63 A. Le calcul comparatif par l’aval additionne 100 % des calibres des circuits de chauffage direct et d’eau chaude et 50 % des autres calibres modélisés. Les bornes de recharge sont hors périmètre.</p>
  <p>L’onglet Puissance simule un instant donné. La puissance en watts est la somme des charges cochées. Chaque puissance en VA est obtenue en divisant les watts absorbés par le facteur de puissance (FP) de la charge. La somme des VA constitue une estimation haute pour les valeurs saisies, hors pointes de démarrage. L’intensité équivalente est cette somme divisée par 230 V. Ne pas additionner les calibres pour estimer l’abonnement.</p>
- <p>Les scénarios Soirée et Nuit ne sont que des exemples de simultanéité. Vérifie les cases actives. Les valeurs d’exemple sont fictives et ne constituent pas une puissance imposée par prise. Les prises utilisent une enveloppe par pièce répartie selon le nombre de socles de chaque départ. Pour un projet vide, saisis les puissances réelles ou active les exemples. Pour les radiateurs et le ballon, la puissance saisie dans la pièce est reprise avec un FP de 1. Modifier une puissance de chauffage modifie aussi le calcul du circuit.</p>
+ <p>Les scénarios Soirée et Nuit ne sont que des exemples de simultanéité. Vérifier les cases actives. Les valeurs d’exemple sont fictives et ne constituent pas une puissance imposée par prise. Les prises utilisent une enveloppe par pièce répartie selon le nombre de socles de chaque départ. Pour un projet vide, saisir les puissances réelles ou activer les exemples. Pour les radiateurs et le ballon, la puissance saisie dans la pièce est reprise avec un FP de 1. Modifier une puissance de chauffage modifie aussi le calcul du circuit.</p>
  <h3>Longueur et chute de tension</h3><p>En régime établi, charge résistive en bout de ligne et cuivre chaud, la simulation ajoute à la chute en amont la valeur 100 × 2 × 0,0237 × L × I / (230 × S), avec L en mètres aller, I en ampères au calibre du disjoncteur et S en mm². La chute en amont vient de la distance et de la section saisies dans les paramètres, avec la même formule au calibre maximal de branchement. À défaut, un nouveau projet retient une hypothèse de 1 %. Les repères globaux sont de 3 % en éclairage et de 5 % pour les autres usages. La réactance et les démarrages moteurs ne sont pas modélisés.</p>
  <h3>Limites</h3><p>Les minimums par pièce sont des rappels partiels pour le neuf. Vérifier les exigences du chantier, les usages multimédias, la terre, les volumes de salle d’eau, les circuits extérieurs, la sélectivité, les modes de pose, le regroupement, la température, le courant admissible, le court-circuit, la coupure d’urgence et le parafoudre. Ne jamais augmenter le calibre d’un disjoncteur existant à partir de cette simulation.</p>
  <p>Hors périmètre du calcul automatique, notamment les tableaux divisionnaires, le triphasé, les bornes de recharge, les pompes à chaleur, les installations photovoltaïques, les planchers chauffants et la distribution en aluminium.</p>
  <h3>Schéma unifilaire</h3>
  <p>Ce schéma de principe représente le tableau principal intérieur. Les symboles sont simplifiés. Le même disjoncteur de branchement est rappelé sur chaque feuille du PDF. Les puissances sont prises par circuit, même si le scénario les désactive. Les valeurs marquées d’un astérisque sont fictives. Un point d’interrogation indique une donnée à préciser.</p>
- <p>Pour compléter une ligne, touche son disjoncteur. Renseigne le nombre de conducteurs réellement prévu au départ, conducteur de protection compris s’il existe. La section simulée concerne les conducteurs actifs. Le PE, les liaisons équipotentielles, les commandes locales, les circuits extérieurs et le détail des tronçons ne sont pas représentés. Les références K associent le contacteur à sa commande, sans tracer le câblage.</p>
+ <p>Pour compléter une ligne, sélectionner son disjoncteur. Renseigner le nombre de conducteurs réellement prévu au départ, conducteur de protection compris s’il existe. La section simulée concerne les conducteurs actifs. Le PE, les liaisons équipotentielles, les commandes locales, les circuits extérieurs et le détail des tronçons ne sont pas représentés. Les références K associent le contacteur à sa commande, sans tracer le câblage.</p>
  <p>Les repères C suivent automatiquement les rangées. Vérifier les étiquettes après chaque modification, ainsi que l’ensemble des points signalés dans Tableau. Les annotations saisies ne font pas l’objet d’une vérification électrique.</p>
  <h3>Références</h3>
  <a href="https://www.promotelec.com/professionnels/fiche/comment-realiser-un-schema-du-tableau-electrique/" target="_blank" rel="noopener">Promotelec · Schéma du tableau électrique</a>
@@ -1948,15 +1952,15 @@ function guide(){
  <a href="https://fr.electrical-installation.org/frwiki/Puissance_absorb%C3%A9e_Pa_%28kVA%29" target="_blank" rel="noopener">Schneider Electric · Puissance apparente</a>
  <a href="https://www.boutique.afnor.org/fr-fr/norme/nf-c1510010/installations-electriques-a-basse-tension-partie-10-installations-electriques/fa197907/423386" target="_blank" rel="noopener">AFNOR · NF C 15-100-10, août 2024</a>
  <a href="https://hager.com/fr/normes/nfc-15-100/disjoncteur" target="_blank" rel="noopener">Hager · Circuits et disjoncteurs</a>
- <a href="https://assets.sc.hager.com/fr/-/media/project/hagerdeep/france/hager/b2b/documentation/docs-solutions/hager_guide-nf-c-15-100_qzd218.pdf?la=fr-fr" target="_blank" rel="noopener">Hager · Guide de la norme NF C 15-100, sections et différentiels</a>
+ <a href="https://assets.sc.hager.com/fr/-/media/project/hagerdeep/france/hager/b2b-france/documentation/docs-solutions/hager_guide-nf-c-15-100_qzd218.pdf?la=fr-fr" target="_blank" rel="noopener">Hager · Guide de la norme NF C 15-100, sections et différentiels</a>
  <a href="https://fr.electrical-installation.org/frwiki/Calcul_de_la_chute_de_tension_en_ligne_en_r%C3%A9gime_permanent" target="_blank" rel="noopener">Schneider Electric · Chute de tension en ligne</a>`,'guide')
 }
 
 function exportDialog(){
  dialog('Exporter le projet',`<p class="muted">${e(project.name)} · ${qty(model.count,'circuit')}</p><div class="stack">
  ${(model.count?btn('s-pdf',ico('diagram')+'Schéma unifilaire · PDF','primary full')+btn('s-svg',ico('download')+'Schéma unifilaire · SVG','secondary full'):'')+btn('print',ico('print')+'Imprimer le dossier complet','secondary full')+btn('csv',ico('list')+'Circuits et matériel · CSV','secondary full')+btn('json',ico('download')+'Sauvegarde du projet · JSON','secondary full')}</div>
- ${location.protocol==='https:'?`<div class="stack" style="margin-top:16px"><a class="primary full" download="VoltPlan.zip" href="./VoltPlan.zip" style="display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;text-decoration:none">${ico('download',17)} Télécharger VoltPlan · ZIP</a><small>Extrais l’archive et ouvre VoltPlan.html dans ton navigateur pour utiliser l’application hors connexion.</small></div>`:''}
- <p class="muted">Les projets restent dans ce navigateur. Pour les retrouver ailleurs, enregistre le fichier JSON et importe-le depuis le menu du projet.</p>`);
+ ${location.protocol==='https:'?`<div class="stack" style="margin-top:16px"><a class="primary full" download="VoltPlan.zip" href="./VoltPlan.zip" style="display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;text-decoration:none">${ico('download',17)} Télécharger VoltPlan · ZIP</a><small>Extraire l’archive et ouvrir VoltPlan.html dans un navigateur pour utiliser l’application hors connexion.</small></div>`:''}
+ <p class="muted">Les projets restent dans ce navigateur. Pour les retrouver ailleurs, enregistrer le fichier JSON et l’importer depuis le menu du projet.</p>`);
 }
 function download(data,ext,mime,suffix=''){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:mime}));a.download='VoltPlan-'+normalize(project.name).replace(/[^a-z0-9]+/g,'-')+suffix+'.'+ext;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),8000);modal.close();
@@ -2023,12 +2027,12 @@ async function importProject(ev){
  if(typeof run.at==='string'&&/^\d{1,2}(\.\d{1,2}){0,99}$/.test(run.at))p.runs[c.key].at=run.at;
  }
  importDiagram(p,raw,test);importPower(p,raw,test);state.projects.push(p);setProject(p);persist();modal.close();render();toast('Projet importé dans une nouvelle copie.');
- }catch{modal.close();toast('Fichier invalide ou trop volumineux. Utilise une sauvegarde VoltPlan.')}
+ }catch{modal.close();toast('Fichier invalide ou trop volumineux. Utiliser une sauvegarde VoltPlan.')}
 }
 function changeCount(k,n){
  const r=getRoom();if(!r)return;
  if(Number.isInteger(n)&&n>=0&&n<=60){r[k]=n;refresh(k)}
- else{toast('Saisis un nombre entier de 0 à 60.');render()}
+ else{toast('Saisir un nombre entier de 0 à 60.');render()}
 }
 document.addEventListener('change',ev=>{
  const el=ev.target;if(el.dataset.count){const k=el.dataset.count,n=+el.value;setTimeout(()=>changeCount(k,n))}
@@ -2122,7 +2126,7 @@ function compare(){
  return `<label class="choice"><input type="radio" name="profile" value="${s}" ${s===((!group&&r.profile)||p.section)?'checked':''}><span><b>${sec(s)} · ${s===1.5?16:20} A</b><span>${n} socles maximum par circuit</span><strong>${qty(pc.length,'circuit')} de prises</strong><small>Tableau entier · ${qty(m.count,'circuit')} sur ${qty(m.rows.length,'rangée')}</small></span></label>`;
  }).join('');
  const f=dialog('Comparer les sections',`<p class="muted">${e(scope)} · ${qty(amount,'prise')} de courant</p><div class="compare">${cards}</div>
- <div class="note">${ico('info',19)}<span>La section s’applique ${group?'aux prises regroupées hors cuisine':'aux prises de cette pièce'}. Le nombre de socles ne suffit pas pour choisir. Vérifie aussi les appareils utilisés simultanément et la distance au tableau.</span></div>
+ <div class="note">${ico('info',19)}<span>La section s’applique ${group?'aux prises regroupées hors cuisine':'aux prises de cette pièce'}. Le nombre de socles ne suffit pas pour choisir. Vérifier aussi les appareils utilisés simultanément et la distance au tableau.</span></div>
  <p class="muted">Les longueurs et les sections augmentées manuellement sont conservées. Revérifier les longueurs des départs dont le nombre de prises change. Ne pas modifier une protection existante sans vérifier toute la ligne.</p>`,'','Appliquer');
  saveForm(f,d=>{if(group)project.section=+d.profile;else r.profile=+d.profile;refresh('p')});
 }
