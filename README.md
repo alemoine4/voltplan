@@ -1,2 +1,30 @@
-# voltplan
-VoltPlan · Simulation de tableau électrique résidentiel, bilan de puissance et schéma unifilaire.
+# VoltPlan
+
+[Ouvrir VoltPlan](https://alemoine4.github.io/voltplan/) · [Voir le schéma unifilaire](https://alemoine4.github.io/voltplan/#schema) · [Télécharger VoltPlan pour une utilisation hors connexion](https://alemoine4.github.io/voltplan/VoltPlan.zip)
+
+VoltPlan aide à préparer le tableau électrique principal d’un logement français en 230 V monophasé, avec des conducteurs en cuivre.
+
+## Utilisation
+
+1. Ouvrir le menu du projet et créer un projet vide ou essayer l’exemple.
+2. Ajouter les pièces, les prises, les points lumineux, les volets et les appareils.
+3. Vérifier la répartition des circuits et saisir les longueurs et puissances réelles.
+4. Dans **Schéma**, sélectionner un départ pour compléter ses caractéristiques, puis télécharger le PDF ou le SVG.
+
+Le signe **?** indique une donnée à préciser. Les puissances marquées d’un astérisque sont fictives.
+
+## Installation hors connexion
+
+Dans **Exporter**, choisir **Télécharger VoltPlan · ZIP**. Extraire l’archive, puis ouvrir le fichier `VoltPlan.html` dans un navigateur. Les calculs, le schéma et les exports fonctionnent sans connexion. Les liens vers la documentation externe nécessitent Internet.
+
+## Transfert de projets
+
+Les projets restent dans le stockage local du navigateur. Pour les transférer vers une autre version de l’application ou un autre appareil, sélectionner **Exporter → Sauvegarde du projet · JSON**, puis **Importer un projet JSON** depuis le menu du projet sur la version de destination. Conserver une copie avant d’effacer les données du navigateur.
+
+## Limites
+
+Cet outil de simulation produit un avant-projet. Les protections, les longueurs, les sections, la pose, les liaisons de terre et les contraintes particulières sont à faire vérifier par un électricien avant achat ou travaux. Le schéma de principe ne constitue pas un plan de câblage ni une attestation de conformité.
+
+## Fichier autonome
+
+Le fichier `index.html` réunit le code, les styles, les icônes et les polices. Aucune compilation n’est nécessaire. La licence SIL Open Font License de DM Sans est intégrée au fichier.
